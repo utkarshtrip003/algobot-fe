@@ -1,0 +1,45 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  theme: {
+    extend: {
+      colors: {
+        background:   "#0d1117",
+        surface:      "#161b22",
+        "surface-2":  "#1c2333",
+        elevated:     "#1c2230",
+        border:       "#2a3140",
+        "border-strong": "#3a4356",
+        "border-faint":  "#20262f",
+        accent:       "#3b82f6",
+        "accent-hover":"#60a5fa",
+        "accent-soft": "rgba(59,130,246,0.15)",
+        bull:         "#089981",
+        "bull-soft":  "rgba(8,153,129,0.15)",
+        "bull-border":"rgba(8,153,129,0.35)",
+        bear:         "#ef4444",
+        "bear-soft":  "rgba(239,68,68,0.15)",
+        "bear-border":"rgba(239,68,68,0.35)",
+        warning:      "#f59e0b",
+        online:       "#089981",
+        offline:      "#ef4444",
+        "text-primary":   "#e6e9ef",
+        "text-secondary": "#9aa6b8",
+        "text-muted":     "#6a7686",
+        "text-disabled":  "#4a5566",
+      },
+      fontFamily: {
+        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "system-ui", "sans-serif"],
+        mono: ["JetBrains Mono", "SF Mono", "ui-monospace", "Roboto Mono", "Menlo", "monospace"],
+      },
+      borderRadius: {
+        xs:   "4px",
+        sm:   "6px",
+        md:   "8px",
+        lg:   "10px",
+        pill: "999px",
+      },
+    },
+  },
+  plugins: [],
+};
