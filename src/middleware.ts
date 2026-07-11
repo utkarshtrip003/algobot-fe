@@ -31,7 +31,8 @@ export async function middleware(req: NextRequest) {
   if (!user && !isPublic) {
     return NextResponse.redirect(new URL("/login", req.url));
   }
-  if (user && path === "/login") {
+  // Signed in? The landing and login pages have nothing to offer — go to the app.
+  if (user && (path === "/login" || path === "/")) {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
