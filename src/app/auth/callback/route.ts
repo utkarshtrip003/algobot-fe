@@ -7,10 +7,20 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const next = searchParams.get("next") ?? "/dashboard";
 
-  if (code) {
-    const supabase = createSupabaseServer();
-    await supabase.auth.exchangeCodeForSession(code);
+  // Behind Vercel's proxy, request.url's origin is the internal host, not the
+  // one the browser is on — redirecting there loses the cookie we just set.
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const base = forwardedHost ? `https://${forwardedHost}` : origin;
+
+  if (!code) {
+    return NextResponse.redirect(`${base}/login?error=missing_code`);
   }
 
-  return NextResponse.redirect(`${origin}${next}`);
+  const supabase = createSupabaseServer();
+  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error) {
+    return NextResponse.redirect(`${base}/login?error=${encodeURIComponent(error.message)}`);
+  }
+
+  return NextResponse.redirect(`${base}${next}`);
 }
