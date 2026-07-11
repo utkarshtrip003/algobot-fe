@@ -12,7 +12,12 @@ export const useAuthStore = create<AuthState>(() => ({
   signInWithGoogle: async () => {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+        // Without this Google silently reuses the still-signed-in account and
+        // never shows a chooser, so signing out looks like it did nothing.
+        queryParams: { prompt: "select_account" },
+      },
     });
     if (error) throw error;
   },
