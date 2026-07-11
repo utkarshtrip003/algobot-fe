@@ -27,7 +27,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     // Redirects to Google, then back to the app; onAuthStateChange picks up the session.
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
     if (error) throw error;
   },

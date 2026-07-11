@@ -1,5 +1,6 @@
+"use client";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth";
 import { TrendingUp, Sparkles, LineChart, Play, Check, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
@@ -33,12 +34,12 @@ const FREE_FEATURES = [
 ];
 
 export default function Landing() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const session = useAuthStore((s) => s.session);
   const signInWithGoogle = useAuthStore((s) => s.signInWithGoogle);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => { if (session) navigate("/dashboard", { replace: true }); }, [session, navigate]);
+  useEffect(() => { if (session) router.replace("/dashboard"); }, [session, router]);
 
   async function start() {
     setLoading(true);

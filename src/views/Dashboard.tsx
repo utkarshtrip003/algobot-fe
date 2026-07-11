@@ -1,9 +1,10 @@
+"use client";
 import { useEffect, useState } from "react";
 import { api, type PaperPortfolio, type Strategy } from "@/lib/api";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { TrendingUp, TrendingDown, GitBranch, Percent, Wallet, Sparkles, Briefcase, Coins } from "lucide-react";
-import { Link } from "react-router-dom";
+import Link from "next/link";
 
 function Sparkline({ points, up }: { points: number[]; up: boolean }) {
   const w = 560, h = 90;
@@ -80,7 +81,7 @@ export default function Dashboard() {
           <h1 className="text-[22px] font-bold tracking-tight text-text-primary">Dashboard</h1>
           <p className="text-[13px] text-text-muted mt-0.5">Paper trading · virtual money</p>
         </div>
-        <Link to="/onboarding"><Button size="sm"><Sparkles size={15} /> New strategy</Button></Link>
+        <Link href="/onboarding"><Button size="sm"><Sparkles size={15} /> New strategy</Button></Link>
       </div>
 
       {/* Wallet row */}
@@ -223,7 +224,7 @@ export default function Dashboard() {
               <div className="text-[14px] font-semibold text-text-primary">Build your first strategy</div>
               <div className="text-[12.5px] text-text-muted mt-0.5">Describe a trading idea in plain English — Claude builds & backtests it in seconds.</div>
             </div>
-            <Link to="/onboarding"><Button size="sm"><Sparkles size={14} /> Create</Button></Link>
+            <Link href="/onboarding"><Button size="sm"><Sparkles size={14} /> Create</Button></Link>
           </div>
         </Card>
       )}

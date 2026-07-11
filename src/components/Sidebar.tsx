@@ -1,5 +1,7 @@
+"use client";
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, CandlestickChart, GitBranch, Bell,
   LogOut, PanelLeftClose, PanelLeftOpen, TrendingUp, Newspaper, Sparkles,
@@ -21,6 +23,7 @@ const NAV = [
 
 export function Sidebar() {
   const [expanded, setExpanded] = useState(true);
+  const pathname    = usePathname();
   const signOut     = useAuthStore((s) => s.signOut);
   const unread      = useAlertsStore((s) => s.unread);
   const markAllRead = useAlertsStore((s) => s.markAllRead);
@@ -49,42 +52,38 @@ export function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 flex flex-col gap-0.5 overflow-hidden" style={{ padding: "10px 8px" }}>
-        {NAV.map(({ to, icon: Icon, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === "/"}
-            onClick={label === "Alerts" ? markAllRead : undefined}
-            title={!expanded ? label : undefined}
-            className={({ isActive }) =>
-              cn(
+        {NAV.map(({ to, icon: Icon, label }) => {
+          const isActive = pathname === to || pathname.startsWith(to + "/");
+          return (
+            <Link
+              key={to}
+              href={to}
+              onClick={label === "Alerts" ? markAllRead : undefined}
+              title={!expanded ? label : undefined}
+              className={cn(
                 "relative flex items-center gap-[11px] h-[38px] rounded-sm transition-colors duration-[160ms] whitespace-nowrap",
                 expanded ? "px-[11px] justify-start" : "px-0 justify-center",
                 isActive
                   ? "bg-accent-soft text-accent font-semibold"
                   : "text-text-secondary hover:bg-surface-2 hover:text-text-primary font-medium"
-              )
-            }
-          >
-            {() => (
-              <>
-                <Icon size={18} className="flex-shrink-0" />
-                {expanded && <span className="text-[13.5px]">{label}</span>}
-                {label === "Alerts" && unread > 0 && (
-                  <span
-                    className={cn(
-                      "inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-pill font-mono font-bold bg-bear text-white",
-                      expanded ? "ml-auto" : "absolute top-1 right-1.5",
-                    )}
-                    style={{ fontSize: 10 }}
-                  >
-                    {unread > 9 ? "9+" : unread}
-                  </span>
-                )}
-              </>
-            )}
-          </NavLink>
-        ))}
+              )}
+            >
+              <Icon size={18} className="flex-shrink-0" />
+              {expanded && <span className="text-[13.5px]">{label}</span>}
+              {label === "Alerts" && unread > 0 && (
+                <span
+                  className={cn(
+                    "inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-pill font-mono font-bold bg-bear text-white",
+                    expanded ? "ml-auto" : "absolute top-1 right-1.5",
+                  )}
+                  style={{ fontSize: 10 }}
+                >
+                  {unread > 9 ? "9+" : unread}
+                </span>
+              )}
+            </Link>
+          );
+        })}
       </nav>
 
       {/* Footer */}

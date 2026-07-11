@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 
-const BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+const BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // Attach the signed-in user's JWT so the backend can scope data to them.

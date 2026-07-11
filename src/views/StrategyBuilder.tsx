@@ -1,5 +1,6 @@
+"use client";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useRouter, useParams } from "next/navigation";
 import { api, type Strategy, type IndicatorBody } from "@/lib/api";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -9,7 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { Plus, Trash2, ArrowLeft, Save, TrendingUp, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
-import { Link } from "react-router-dom";
+import Link from "next/link";
 
 // ── Indicator metadata ──────────────────────────────────────────────────────────
 
@@ -245,7 +246,7 @@ function AddIndicatorModal({
 export default function StrategyBuilder() {
   const { id } = useParams<{ id: string }>();
   const isNew  = id === "new" || !id;
-  const navigate = useNavigate();
+  const router = useRouter();
 
   const [loading, setSaving] = useState(false);
   const [showAddInd, setShowAddInd] = useState(false);
@@ -351,7 +352,7 @@ export default function StrategyBuilder() {
           auto_execute: autoExec, qty, indicators,
         });
         toast.success("Strategy created!");
-        navigate(`/strategies/${s.id}`);
+        router.push(`/strategies/${s.id}`);
       } else {
         await api.updateStrategy(id!, { name, symbol, exchange, timeframe, logic, action, auto_execute: autoExec, qty });
         // Re-sync indicators: delete all existing, re-add
@@ -376,7 +377,7 @@ export default function StrategyBuilder() {
     <div className="p-6 w-full">
       {/* Header */}
       <div className="flex items-center gap-3 mb-6">
-        <Link to="/strategies">
+        <Link href="/strategies">
           <Button variant="ghost" size="sm"><ArrowLeft size={14} /></Button>
         </Link>
         <h1 className="text-lg font-semibold text-gray-100">

@@ -1,8 +1,9 @@
+"use client";
 import { TradingChart } from "@/components/charts/TradingChart";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "next/navigation";
 
 export default function ChartPage() {
-  const [params] = useSearchParams();
+  const params = useSearchParams();
   const symbol = params.get("symbol") || "^NSEI";
 
   return (

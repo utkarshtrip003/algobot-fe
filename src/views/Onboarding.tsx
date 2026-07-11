@@ -1,5 +1,6 @@
+"use client";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useRouter } from "next/navigation";
 import { api, type Strategy, type BacktestResult } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { toast } from "sonner";
@@ -79,7 +80,7 @@ function Sparkline({ result }: { result: BacktestResult }) {
 }
 
 export default function Onboarding() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const [step, setStep] = useState<Step>("market");
   const [market, setMarket] = useState<Market>("crypto");
   const [goal, setGoal] = useState("");
@@ -106,7 +107,7 @@ export default function Onboarding() {
     try {
       await api.updateStrategy(strategy.id, { auto_execute: true, is_active: true } as any);
       toast.success("Live on paper — it'll auto-trade from here.");
-      navigate("/dashboard");
+      router.push("/dashboard");
     } catch {
       toast.error("Couldn't start paper trading");
     }
@@ -218,7 +219,7 @@ export default function Onboarding() {
 
             <div className="flex gap-2 mt-5">
               <Button full size="lg" onClick={paperTrade}><Play size={15} /> Paper-trade this</Button>
-              <Button variant="secondary" size="lg" onClick={() => navigate(`/strategies/${strategy.id}`)} title="Edit"><Pencil size={15} /></Button>
+              <Button variant="secondary" size="lg" onClick={() => router.push(`/strategies/${strategy.id}`)} title="Edit"><Pencil size={15} /></Button>
               <Button variant="secondary" size="lg" onClick={reset} title="Try another"><RefreshCw size={15} /></Button>
             </div>
           </div>

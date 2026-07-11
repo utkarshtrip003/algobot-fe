@@ -1,5 +1,6 @@
+"use client";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import Link from "next/link";
 import { api, type Strategy } from "@/lib/api";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ImprovementSidebar } from "@/components/ImprovementSidebar";
 import { BacktestModal } from "@/components/BacktestModal";
 import { AllocateModal } from "@/components/AllocateModal";
-import StrategyLibraryPage from "@/pages/StrategyLibrary";
+import StrategyLibraryPage from "@/views/StrategyLibrary";
 import { Plus, Pencil, Trash2, GitBranch, Sparkles, ArrowLeftRight, Play, Square, BarChart2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -171,7 +172,7 @@ function PairRow({
         >
           <Sparkles size={13} className="text-accent" />
         </button>
-        <Link to={`/strategies/${buy.id}`} onClick={(e) => e.stopPropagation()}>
+        <Link href={`/strategies/${buy.id}`} onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
             title="Edit BUY side"
@@ -275,7 +276,7 @@ function SingleRow({
           >
             <Sparkles size={13} className="text-accent" />
           </button>
-          <Link to={`/strategies/${s.id}`} onClick={(e) => e.stopPropagation()}>
+          <Link href={`/strategies/${s.id}`} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               title="Edit"
@@ -393,7 +394,7 @@ export default function StrategiesPage() {
               : "Research-backed templates · import with one click"}
           </p>
         </div>
-        <Link to="/strategies/new">
+        <Link href="/strategies/new">
           <Button size="sm">
             <Plus size={15} /> New Strategy
           </Button>
@@ -434,7 +435,7 @@ export default function StrategiesPage() {
             </div>
             <div className="text-[15px] font-semibold text-text-primary">No strategies yet</div>
             <div className="text-[13px] text-text-muted mt-1.5 mb-5">Create your first automated trading strategy.</div>
-            <Link to="/strategies/new">
+            <Link href="/strategies/new">
               <Button size="sm"><Plus size={14} /> Create Strategy</Button>
             </Link>
           </div>

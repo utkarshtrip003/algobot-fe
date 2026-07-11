@@ -1,10 +1,11 @@
+"use client";
 import { useEffect, useState } from "react";
 import { api, type AlertRecord } from "@/lib/api";
 import { useAlertsStore } from "@/store/alerts";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CheckCheck, BellOff, Trash2, Check } from "lucide-react";
-import { Link } from "react-router-dom";
+import Link from "next/link";
 import { toast } from "sonner";
 
 type Filter = "all" | "unread" | "buy" | "sell";
@@ -101,7 +102,7 @@ export default function AlertsPage() {
             Alerts appear here when your active strategies trigger on the live feed.
           </div>
           {filter === "all" && (
-            <Link to="/strategies" className="mt-4 text-[13px] text-accent hover:text-accent-hover">
+            <Link href="/strategies" className="mt-4 text-[13px] text-accent hover:text-accent-hover">
               Go to Strategies →
             </Link>
           )}

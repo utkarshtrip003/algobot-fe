@@ -1,5 +1,6 @@
+"use client";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth";
 import { TrendingUp } from "lucide-react";
 import { toast } from "sonner";
@@ -18,10 +19,10 @@ function GoogleIcon() {
 export default function Login() {
   const { signInWithGoogle } = useAuthStore();
   const session = useAuthStore((s) => s.session);
-  const navigate = useNavigate();
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => { if (session) navigate("/dashboard", { replace: true }); }, [session, navigate]);
+  useEffect(() => { if (session) router.replace("/dashboard"); }, [session, router]);
 
   async function handleGoogle() {
     setLoading(true);
