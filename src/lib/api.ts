@@ -247,6 +247,7 @@ export interface Strategy {
   logic: "AND" | "OR";
   action: "BUY" | "SELL" | "BOTH";
   auto_execute: boolean;
+  auto_improve: boolean;   // nightly AI optimization until switched off
   qty: number | null;
   is_active: boolean;
   paper_capital: number | null;

@@ -181,6 +181,8 @@ export function ImprovementSidebar({ strategy, onClose }: Props) {
   const [optimizing,   setOptimizing]   = useState(false);
   const [optResult,    setOptResult]    = useState<OptimizeResult | null>(null);
   const [instructions, setInstructions] = useState("");
+  const [autoImprove,  setAutoImprove]  = useState(!!strategy.auto_improve);
+  const [savingAuto,   setSavingAuto]   = useState(false);
 
   async function loadDb() {
     setLoading(true);
@@ -314,12 +316,46 @@ export function ImprovementSidebar({ strategy, onClose }: Props) {
           >
             {optimizing
               ? <><RefreshCw size={13} className="animate-spin" /> Backtesting & optimizing…</>
-              : <><Sparkles size={13} /> Optimize with AI</>
+              : <><Sparkles size={13} /> Optimize once</>
             }
           </Button>
 
+          {/* Keep improving: same optimizer, re-run every night on the day that just closed. */}
+          <label className="flex items-start gap-2.5 px-3 py-2.5 rounded-sm bg-surface border border-border cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoImprove}
+              disabled={savingAuto}
+              onChange={async (e) => {
+                const on = e.target.checked;
+                setAutoImprove(on);           // optimistic — reverted below if the save fails
+                setSavingAuto(true);
+                try {
+                  await api.updateStrategy(strategy.id, { auto_improve: on });
+                  toast.success(on
+                    ? "Keeping this strategy improving — it'll be re-optimized nightly."
+                    : "Daily improvement off.");
+                } catch (err: any) {
+                  setAutoImprove(!on);
+                  toast.error(err.message ?? "Could not save");
+                } finally {
+                  setSavingAuto(false);
+                }
+              }}
+              className="mt-0.5 accent-accent"
+            />
+            <span className="flex flex-col">
+              <span className="text-[12.5px] font-medium text-text-primary">Keep improving daily</span>
+              <span className="text-[11px] text-text-muted leading-snug">
+                Re-runs this every night on the latest data until you switch it off. Doesn't use
+                your optimization quota.
+              </span>
+            </span>
+          </label>
+
           <p className="text-[11px] text-text-muted text-center">
             Changes are applied only if they beat your current version in a 30-day backtest.
+            The AI also sees how your past trades actually went.
           </p>
         </div>
       </div>
