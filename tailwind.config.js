@@ -37,8 +37,8 @@ export default {
         "text-on-accent": "var(--text-on-accent)",
       },
       fontFamily: {
-        sans: ["Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "SF Mono", "ui-monospace", "Roboto Mono", "Menlo", "monospace"],
+        sans: ["var(--font-inter)", "Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "system-ui", "sans-serif"],
+        mono: ["var(--font-jbmono)", "JetBrains Mono", "SF Mono", "ui-monospace", "Roboto Mono", "Menlo", "monospace"],
       },
       borderRadius: {
         xs:   "4px",

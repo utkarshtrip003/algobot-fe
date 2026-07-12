@@ -90,8 +90,8 @@ export default function Landing() {
           AI trading bots.<br /><span className="text-accent">No code. No risk.</span>
         </h1>
         <p className="text-[16px] text-text-secondary max-w-[520px] mx-auto" style={{ lineHeight: 1.6, marginTop: 20 }}>
-          Describe a trading idea in plain English. Claude builds it, backtests it, and paper-trades
-          it for you — all before you ever risk a rupee.
+          Describe a trading idea in plain English. TradePilot&apos;s AI builds it, backtests it, and
+          paper-trades it for you — all before you ever risk a rupee.
         </p>
 
         <div className="flex items-center justify-center flex-wrap gap-3" style={{ marginTop: 30 }}>
