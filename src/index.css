@@ -5,45 +5,45 @@
 @tailwind utilities;
 
 :root {
-  --bg-base:      #0d1117;
-  --bg-surface:   #161b22;
-  --bg-surface-2: #1c2333;
-  --bg-elevated:  #1c2230;
-  --bg-inset:     #0b0e13;
+  --bg-base:      #0b0e14;
+  --bg-surface:   #151a23;
+  --bg-surface-2: #1d2430;
+  --bg-elevated:  #1d2430;
+  --bg-inset:     #0a0d12;
 
-  --border:        #2a3140;
-  --border-strong: #3a4356;
-  --border-faint:  #20262f;
+  --border:        #242b38;
+  --border-strong: #333c4c;
+  --border-faint:  #1b212b;
 
-  --text-primary:   #e6e9ef;
+  --text-primary:   #e8ebf2;
   --text-secondary: #9aa6b8;
-  --text-muted:     #6a7686;
-  --text-disabled:  #4a5566;
+  --text-muted:     #697384;
+  --text-disabled:  #48515f;
   --text-on-accent: #ffffff;
 
   --accent:        #3b82f6;
-  --accent-hover:  #60a5fa;
-  --accent-active: #2563eb;
-  --accent-soft:   rgba(59,130,246,0.15);
-  --accent-ring:   rgba(59,130,246,0.35);
+  --accent-hover:  #5b9bff;
+  --accent-active: #2f6fe0;
+  --accent-soft:   rgba(59,130,246,0.14);
+  --accent-ring:   rgba(59,130,246,0.40);
 
-  --bull:        #089981;
-  --bull-soft:   rgba(8,153,129,0.15);
-  --bull-border: rgba(8,153,129,0.35);
-  --bear:        #ef4444;
-  --bear-soft:   rgba(239,68,68,0.15);
-  --bear-border: rgba(239,68,68,0.35);
+  --bull:        #26a69a;
+  --bull-soft:   rgba(38,166,154,0.14);
+  --bull-border: rgba(38,166,154,0.35);
+  --bear:        #ef5350;
+  --bear-soft:   rgba(239,83,80,0.14);
+  --bear-border: rgba(239,83,80,0.35);
 
-  --warning:      #f59e0b;
-  --warning-soft: rgba(245,158,11,0.15);
+  --warning:      #f5a623;
+  --warning-soft: rgba(245,166,35,0.14);
 
-  --online:  #089981;
-  --offline: #ef4444;
-  --idle:    #6a7686;
+  --online:  #26a69a;
+  --offline: #ef5350;
+  --idle:    #697384;
 
-  --candle-up:   #089981;
-  --candle-down: #ef4444;
-  --chart-grid:  #20262f;
+  --candle-up:   #26a69a;
+  --candle-down: #ef5350;
+  --chart-grid:  #1b212b;
 
   --series-1: #60a5fa;
   --series-2: #fbbf24;

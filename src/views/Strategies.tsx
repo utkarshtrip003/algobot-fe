@@ -2,14 +2,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api, type Strategy } from "@/lib/api";
-import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ImprovementSidebar } from "@/components/ImprovementSidebar";
 import { BacktestModal } from "@/components/BacktestModal";
 import { AllocateModal } from "@/components/AllocateModal";
 import StrategyLibraryPage from "@/views/StrategyLibrary";
-import { Plus, Pencil, Trash2, GitBranch, Sparkles, ArrowLeftRight, Play, Square, BarChart2 } from "lucide-react";
+import {
+  Plus, Pencil, Trash2, GitBranch, Sparkles, ArrowLeftRight, Play, Square, BarChart2,
+  Activity, Zap, PauseCircle, TrendingUp,
+} from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +24,7 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
       onClick={onChange}
       className="relative flex-shrink-0 transition-colors duration-[160ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
       style={{
-        width: 34, height: 18,
+        width: 30, height: 17,
         borderRadius: 999,
         background: checked ? "var(--bull)" : "var(--border-strong)",
       }}
@@ -30,9 +32,9 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
       <span
         className="absolute top-[2px] rounded-full bg-white transition-transform duration-[160ms]"
         style={{
-          width: 14, height: 14,
+          width: 13, height: 13,
           left: 2,
-          transform: checked ? "translateX(16px)" : "translateX(0)",
+          transform: checked ? "translateX(13px)" : "translateX(0)",
         }}
       />
     </button>
@@ -41,24 +43,13 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: () => void 
 
 // ── Pair grouping ─────────────────────────────────────────────────────────────
 
-interface PairedStrategy {
-  type: "pair";
-  key: string;
-  buy: Strategy;
-  sell: Strategy;
-}
-interface SingleStrategy {
-  type: "single";
-  key: string;
-  strategy: Strategy;
-}
+interface PairedStrategy { type: "pair";   key: string; buy: Strategy; sell: Strategy; }
+interface SingleStrategy { type: "single"; key: string; strategy: Strategy; }
 type StrategyRow = PairedStrategy | SingleStrategy;
 
 function groupStrategies(strategies: Strategy[]): StrategyRow[] {
-  const baseName = (s: Strategy) =>
-    s.name.replace(/ —\s*(BUY|SELL)$/i, "").trim();
+  const baseName = (s: Strategy) => s.name.replace(/ —\s*(BUY|SELL)$/i, "").trim();
 
-  // index by baseName+symbol
   const buyMap  = new Map<string, Strategy>();
   const sellMap = new Map<string, Strategy>();
   const rest: Strategy[] = [];
@@ -67,237 +58,198 @@ function groupStrategies(strategies: Strategy[]): StrategyRow[] {
     const isPairCandidate = / —\s*(BUY|SELL)$/i.test(s.name);
     if (!isPairCandidate) { rest.push(s); continue; }
     const k = `${baseName(s)}|||${s.symbol}`;
-    if (s.action === "BUY")  buyMap.set(k, s);
-    else                     sellMap.set(k, s);
+    if (s.action === "BUY") buyMap.set(k, s);
+    else                    sellMap.set(k, s);
   }
 
   const rows: StrategyRow[] = [];
-
-  // Pair matched BUY+SELL
   for (const [k, buy] of buyMap) {
     const sell = sellMap.get(k);
-    if (sell) {
-      rows.push({ type: "pair", key: k, buy, sell });
-      sellMap.delete(k);
-    } else {
-      rows.push({ type: "single", key: buy.id, strategy: buy });
-    }
+    if (sell) { rows.push({ type: "pair", key: k, buy, sell }); sellMap.delete(k); }
+    else      { rows.push({ type: "single", key: buy.id, strategy: buy }); }
   }
-  // Leftover SELL without a BUY pair
-  for (const sell of sellMap.values()) {
-    rows.push({ type: "single", key: sell.id, strategy: sell });
-  }
-  // Non-pair strategies
-  for (const s of rest) {
-    rows.push({ type: "single", key: s.id, strategy: s });
-  }
-
+  for (const sell of sellMap.values()) rows.push({ type: "single", key: sell.id, strategy: sell });
+  for (const s of rest)                rows.push({ type: "single", key: s.id, strategy: s });
   return rows;
 }
 
-// ── Column layout ─────────────────────────────────────────────────────────────
 // Fixed-width actions column: fr tracks size to content minimums, so a content-heavy
 // cell (5 action buttons) would make row tracks diverge from the header's.
-const COL = "minmax(0,2fr) 1fr 0.9fr 1.1fr 0.9fr 0.7fr 226px";
+const COL = "minmax(0,2.2fr) 1fr 0.8fr 1fr 1.2fr 236px";
+
+function IconBtn({ title, onClick, children, tone = "default", href }: {
+  title: string; onClick?: () => void; children: React.ReactNode;
+  tone?: "default" | "accent" | "bear"; href?: string;
+}) {
+  const cls = cn(
+    "inline-flex items-center justify-center w-7 h-7 rounded-sm border transition-colors",
+    tone === "accent" ? "border-accent bg-accent-soft text-accent hover:bg-accent-soft/70"
+      : tone === "bear" ? "border-bear-border bg-bear-soft text-bear hover:bg-bear-soft/70"
+      : "border-border-strong text-text-secondary hover:bg-surface-2",
+  );
+  const inner = <button type="button" title={title} onClick={onClick} className={cls}>{children}</button>;
+  return href ? <Link href={href} onClick={(e) => e.stopPropagation()}>{inner}</Link> : inner;
+}
 
 // ── Pair row ──────────────────────────────────────────────────────────────────
-function PairRow({
-  row, first, onToggle, onDelete, onImprove,
-}: {
-  row: PairedStrategy;
-  first: boolean;
+function PairRow({ row, first, onToggle, onDelete, onImprove }: {
+  row: PairedStrategy; first: boolean;
   onToggle: (ids: string[], active: boolean) => void;
   onDelete: (ids: string[]) => void;
   onImprove: (s: Strategy) => void;
 }) {
-  const [hover, setHover] = useState(false);
   const { buy, sell } = row;
   const active = buy.is_active && sell.is_active;
   const baseName = buy.name.replace(/ —\s*BUY$/i, "").trim();
 
   return (
     <div
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
       onClick={() => onImprove(buy)}
-      className="grid items-center transition-colors duration-[160ms] cursor-pointer"
+      className="group grid items-center cursor-pointer transition-colors duration-[160ms] hover:bg-surface-2"
       style={{
-        display: "grid",
-        gridTemplateColumns: COL,
-        gap: 12,
-        padding: "13px 18px",
+        gridTemplateColumns: COL, gap: 14, padding: "14px 20px",
         borderTop: first ? "none" : "1px solid var(--border-faint)",
-        background: hover ? "var(--bg-surface-2, #f1f3f6)" : "transparent",
       }}
     >
-      {/* Name + BIDIR badge */}
-      <div className="flex items-center gap-2 min-w-0">
-        <ArrowLeftRight size={13} className="flex-shrink-0 text-purple-500" />
-        <span className="text-[13.5px] font-medium text-text-primary truncate">{baseName}</span>
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0"
+             style={{ background: "var(--accent-soft)" }}>
+          <ArrowLeftRight size={15} style={{ color: "var(--accent)" }} />
+        </div>
+        <div className="min-w-0">
+          <div className="text-[13.5px] font-semibold text-text-primary truncate">{baseName}</div>
+          <div className="text-[11px] text-text-muted mt-0.5 truncate">
+            {buy.strategy_indicators?.length ?? 0} long · {sell.strategy_indicators?.length ?? 0} short indicators
+          </div>
+        </div>
       </div>
 
-      <span className="font-mono text-[13px] text-text-primary">
-        {buy.symbol.replace(".NS", "")}
-      </span>
+      <span className="font-mono text-[13px] font-semibold text-text-primary">{buy.symbol.replace(".NS", "")}</span>
       <span className="font-mono text-[13px] text-text-secondary text-center">{buy.timeframe}</span>
+      <span className="text-center"><Badge tone="accent">BIDIR</Badge></span>
 
-      {/* Action: BIDIR pill */}
-      <span className="text-center">
-        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border border-purple-300 bg-purple-50 text-purple-700">
-          <ArrowLeftRight size={9} />BIDIR
-        </span>
-      </span>
-
-      {/* Indicators: buy N / sell M */}
-      <span className="font-mono text-[12px] text-text-secondary text-center">
-        {buy.strategy_indicators?.length ?? 0}L · {sell.strategy_indicators?.length ?? 0}S
-      </span>
-
-      {/* Toggle both */}
-      <span onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
         <Toggle checked={active} onChange={() => onToggle([buy.id, sell.id], !active)} />
-      </span>
+        <span className="text-[11.5px]" style={{ color: active ? "var(--text-secondary)" : "var(--text-muted)" }}>
+          {active ? "Active" : "Paused"}
+        </span>
+      </div>
 
-      {/* Actions */}
-      <span
-        className="flex gap-1 justify-end transition-opacity duration-[160ms]"
-        style={{ opacity: hover ? 1 : 0.3 }}
+      <div
+        className="flex gap-1.5 justify-end items-center opacity-50 group-hover:opacity-100 transition-opacity duration-[160ms]"
         onClick={(e) => e.stopPropagation()}
       >
-        <button
-          type="button"
-          title="Improve BUY side"
-          onClick={() => onImprove(buy)}
-          className="inline-flex items-center justify-center w-7 h-7 border border-accent/30 rounded-xs hover:bg-accent-soft transition-colors"
-        >
-          <Sparkles size={13} className="text-accent" />
-        </button>
-        <Link href={`/strategies/${buy.id}`} onClick={(e) => e.stopPropagation()}>
-          <button
-            type="button"
-            title="Edit BUY side"
-            className="inline-flex items-center justify-center w-7 h-7 border border-border-strong rounded-xs hover:bg-surface-2 transition-colors"
-          >
-            <Pencil size={13} className="text-text-secondary" />
-          </button>
-        </Link>
-        <button
-          type="button"
-          title="Delete pair"
-          onClick={() => onDelete([buy.id, sell.id])}
-          className="inline-flex items-center justify-center w-7 h-7 border border-bear-border rounded-xs hover:bg-bear-soft transition-colors"
-        >
-          <Trash2 size={13} className="text-bear" />
-        </button>
-      </span>
+        <IconBtn title="Improve BUY side" tone="accent" onClick={() => onImprove(buy)}><Sparkles size={13} /></IconBtn>
+        <IconBtn title="Edit BUY side" href={`/strategies/${buy.id}`}><Pencil size={13} /></IconBtn>
+        <IconBtn title="Delete pair" tone="bear" onClick={() => onDelete([buy.id, sell.id])}><Trash2 size={13} /></IconBtn>
+      </div>
     </div>
   );
 }
 
 // ── Single row ────────────────────────────────────────────────────────────────
-function SingleRow({
-  strategy: s, first, onToggle, onDelete, onImprove, onExecute, onBacktest,
-}: {
+function SingleRow({ strategy: s, first, onToggle, onDelete, onImprove, onExecute, onBacktest }: {
   strategy: Strategy; first: boolean;
   onToggle: () => void; onDelete: () => void; onImprove: () => void; onExecute: () => void; onBacktest: () => void;
 }) {
-  const [hover, setHover] = useState(false);
   const live = s.auto_execute;
+  const isShort = s.action === "SELL";
 
   return (
     <div
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
       onClick={onImprove}
-      className="grid items-center transition-colors duration-[160ms] cursor-pointer"
+      className="group grid items-center cursor-pointer transition-colors duration-[160ms] hover:bg-surface-2"
       style={{
-        display: "grid",
-        gridTemplateColumns: COL,
-        gap: 12,
-        padding: "13px 18px",
+        gridTemplateColumns: COL, gap: 14, padding: "14px 20px",
         borderTop: first ? "none" : "1px solid var(--border-faint)",
-        background: hover ? "var(--bg-surface-2, #f1f3f6)" : "transparent",
       }}
     >
-      <span className="flex items-center gap-2 min-w-0">
-        <span className="text-[13.5px] font-medium text-text-primary truncate">{s.name}</span>
-        {live && (
-          <span className="inline-flex items-center gap-1 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-bull-soft text-bull flex-shrink-0">
-            <span className="w-1.5 h-1.5 rounded-full bg-bull animate-pulse" /> LIVE
-          </span>
-        )}
-      </span>
-      <span className="font-mono text-[13px] text-text-primary">{s.symbol.replace(".NS", "")}</span>
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div
+          className="w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0"
+          style={{ background: isShort ? "var(--bear-soft)" : "var(--bull-soft)" }}
+        >
+          <Activity size={15} style={{ color: isShort ? "var(--bear)" : "var(--bull)" }} />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-[7px]">
+            <span className="text-[13.5px] font-semibold text-text-primary truncate">{s.name}</span>
+            {live && (
+              <span className="inline-flex items-center gap-1 text-[8.5px] font-bold rounded-pill flex-shrink-0"
+                    style={{ padding: "2px 6px", background: "var(--bull-soft)", color: "var(--bull)" }}>
+                <span className="w-[5px] h-[5px] rounded-full animate-ping-slow" style={{ background: "var(--bull)" }} />
+                LIVE
+              </span>
+            )}
+            {s.auto_improve && (
+              <span title="Improving daily" className="flex-shrink-0">
+                <Sparkles size={11} style={{ color: "var(--accent)" }} />
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] text-text-muted mt-0.5 truncate">
+            {s.strategy_indicators?.length ?? 0} indicator{(s.strategy_indicators?.length ?? 0) === 1 ? "" : "s"} · {s.logic}
+          </div>
+        </div>
+      </div>
+
+      <span className="font-mono text-[13px] font-semibold text-text-primary">{s.symbol.replace(".NS", "")}</span>
       <span className="font-mono text-[13px] text-text-secondary text-center">{s.timeframe}</span>
       <span className="text-center">
         <Badge tone={s.action === "BUY" ? "buy" : s.action === "BOTH" ? "accent" : "sell"}>
           {s.action === "BOTH" ? "LONG/SHORT" : s.action}
         </Badge>
       </span>
-      <span className="font-mono text-[13px] text-text-secondary text-center">
-        {s.strategy_indicators?.length ?? 0}
-      </span>
-      <span onClick={(e) => e.stopPropagation()}>
+
+      <div className="flex items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
         <Toggle checked={s.is_active} onChange={onToggle} />
-      </span>
-      <span
-        className="flex gap-1 justify-end items-center"
-        onClick={(e) => e.stopPropagation()}
-      >
+        <span className="text-[11.5px]" style={{ color: s.is_active ? "var(--text-secondary)" : "var(--text-muted)" }}>
+          {s.is_active ? "Active" : "Paused"}
+        </span>
+      </div>
+
+      <div className="flex gap-1.5 justify-end items-center" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           title={live ? "Stop paper trading" : "Execute — start paper auto-trading"}
           onClick={onExecute}
-          className={`inline-flex items-center gap-1 h-7 px-2 rounded-xs border transition-colors text-[11px] font-semibold ${
+          className={cn(
+            "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm border text-[11.5px] font-semibold transition-colors",
             live
-              ? "border-bear-border bg-bear-soft text-bear hover:bg-bear-soft/80"
-              : "border-bull-border bg-bull-soft text-bull hover:bg-bull-soft/80"
-          }`}
+              ? "border-bear-border bg-bear-soft text-bear hover:bg-bear-soft/70"
+              : "border-bull-border bg-bull-soft text-bull hover:bg-bull-soft/70",
+          )}
         >
           {live ? <><Square size={11} /> Stop</> : <><Play size={11} /> Execute</>}
         </button>
-        <span
-          className="flex gap-1 transition-opacity duration-[160ms]"
-          style={{ opacity: hover ? 1 : 0.3 }}
-        >
-          <button
-            type="button"
-            title="Backtest"
-            onClick={onBacktest}
-            className="inline-flex items-center justify-center w-7 h-7 border border-border-strong rounded-xs hover:bg-surface-2 transition-colors"
-          >
-            <BarChart2 size={13} className="text-text-secondary" />
-          </button>
-          <button
-            type="button"
-            title="AI Optimize"
-            onClick={onImprove}
-            className="inline-flex items-center justify-center w-7 h-7 border border-accent/30 rounded-xs hover:bg-accent-soft transition-colors"
-          >
-            <Sparkles size={13} className="text-accent" />
-          </button>
-          <Link href={`/strategies/${s.id}`} onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              title="Edit"
-              className="inline-flex items-center justify-center w-7 h-7 border border-border-strong rounded-xs hover:bg-surface-2 transition-colors"
-            >
-              <Pencil size={13} className="text-text-secondary" />
-            </button>
-          </Link>
-          <button
-            type="button"
-            title="Delete"
-            onClick={(e) => { e.stopPropagation(); onDelete(); }}
-            className="inline-flex items-center justify-center w-7 h-7 border border-bear-border rounded-xs hover:bg-bear-soft transition-colors"
-          >
-            <Trash2 size={13} className="text-bear" />
-          </button>
-        </span>
-      </span>
+        <div className="flex gap-1.5 opacity-50 group-hover:opacity-100 transition-opacity duration-[160ms]">
+          <IconBtn title="Backtest" onClick={onBacktest}><BarChart2 size={13} /></IconBtn>
+          <IconBtn title="AI Optimize" tone="accent" onClick={onImprove}><Sparkles size={13} /></IconBtn>
+          <IconBtn title="Edit" href={`/strategies/${s.id}`}><Pencil size={13} /></IconBtn>
+          <IconBtn title="Delete" tone="bear" onClick={onDelete}><Trash2 size={13} /></IconBtn>
+        </div>
+      </div>
     </div>
   );
 }
+
+function SummaryTile({ icon: Icon, value, label, iconBg, iconColor, color }: {
+  icon: any; value: string; label: string; iconBg: string; iconColor: string; color?: string;
+}) {
+  return (
+    <div className="bg-surface border border-border rounded-lg flex items-center gap-3" style={{ padding: "14px 16px" }}>
+      <div className="w-9 h-9 rounded-md flex items-center justify-center flex-shrink-0" style={{ background: iconBg }}>
+        <Icon size={17} style={{ color: iconColor }} />
+      </div>
+      <div>
+        <div className="font-mono text-[20px] font-bold leading-none" style={{ color: color ?? "var(--text-primary)" }}>{value}</div>
+        <div className="text-[11px] text-text-muted mt-1">{label}</div>
+      </div>
+    </div>
+  );
+}
+
+type Filter = "all" | "live" | "paused";
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function StrategiesPage() {
@@ -307,6 +259,7 @@ export default function StrategiesPage() {
   const [backtestTarget, setBacktestTarget] = useState<Strategy | null>(null);
   const [allocateTarget, setAllocateTarget] = useState<Strategy | null>(null);
   const [view, setView] = useState<"mine" | "library">("mine");
+  const [filter, setFilter] = useState<Filter>("all");
 
   useEffect(() => { load(); }, []);
 
@@ -326,10 +279,7 @@ export default function StrategiesPage() {
 
   // Enabling opens the allocation modal; the modal calls goLive with the ₹ amount.
   function toggleExecute(s: Strategy) {
-    if (!s.auto_execute) {
-      setAllocateTarget(s);
-      return;
-    }
+    if (!s.auto_execute) { setAllocateTarget(s); return; }
     api.updateStrategy(s.id, { auto_execute: false })
       .then((updated) => {
         setStrategies((p) => p.map((x) => x.id === s.id ? updated : x));
@@ -380,43 +330,77 @@ export default function StrategiesPage() {
     }
   }
 
-  const rows = groupStrategies(strategies);
+  const allRows     = groupStrategies(strategies);
   const activeCount = strategies.filter((s) => s.is_active).length;
+  const liveCount   = strategies.filter((s) => s.auto_execute).length;
+  const indCount    = strategies.reduce((n, s) => n + (s.strategy_indicators?.length ?? 0), 0);
+
+  const head = (r: StrategyRow) => r.type === "pair" ? r.buy : r.strategy;
+  const rows = allRows.filter((r) => {
+    const s = head(r);
+    if (filter === "live")   return s.auto_execute;
+    if (filter === "paused") return !s.is_active;
+    return true;
+  });
 
   return (
-    <div className="p-5 min-h-full" style={{ background: "var(--bg-base)" }}>
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h1 className="text-[24px] font-bold tracking-tight text-text-primary">Strategies</h1>
-          <p className="text-[13px] text-text-muted mt-1">
-            {view === "mine"
-              ? `${rows.length} strategies · ${activeCount} active`
-              : "Research-backed templates · import with one click"}
-          </p>
-        </div>
-        <Link href="/strategies/new">
-          <Button size="sm">
-            <Plus size={15} /> New Strategy
-          </Button>
-        </Link>
+    <div className="flex flex-col gap-4 p-4 sm:p-6" style={{ background: "var(--bg-base)" }}>
+      {/* Summary tiles */}
+      <div className="grid gap-3.5 grid-cols-2 xl:grid-cols-4">
+        <SummaryTile icon={GitBranch} value={String(strategies.length)} label="Total strategies"
+                     iconBg="var(--accent-soft)" iconColor="var(--accent)" />
+        <SummaryTile icon={Zap} value={String(liveCount)} label="Live (auto-trading)"
+                     iconBg="var(--bull-soft)" iconColor="var(--bull)" color="var(--bull)" />
+        <SummaryTile icon={PauseCircle} value={String(strategies.length - activeCount)} label="Paused"
+                     iconBg="var(--bg-surface-2)" iconColor="var(--text-muted)" />
+        <SummaryTile icon={TrendingUp} value={String(indCount)} label="Indicators configured"
+                     iconBg="var(--warning-soft)" iconColor="var(--warning)" />
       </div>
 
-      {/* View tabs */}
-      <div className="flex gap-0.5 mb-4 border-b border-border">
-        {([["mine", "My Strategies"], ["library", "Browse Library"]] as const).map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setView(key)}
-            className={cn(
-              "px-4 py-2 text-[13px] font-medium transition-colors duration-[160ms] border-b-2 -mb-px",
-              view === key
-                ? "border-accent text-accent"
-                : "border-transparent text-text-secondary hover:text-text-primary",
-            )}
-          >
-            {label}
-          </button>
-        ))}
+      {/* Toolbar */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-0.5 border-b border-border">
+          {([["mine", "My Strategies"], ["library", "Browse Library"]] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setView(key)}
+              className={cn(
+                "text-[13px] transition-colors duration-[160ms] border-b-2 -mb-px",
+                view === key
+                  ? "border-accent text-accent font-semibold"
+                  : "border-transparent text-text-muted hover:text-text-primary font-medium",
+              )}
+              style={{ padding: "8px 14px" }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {view === "mine" && (
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex gap-0.5 rounded-sm bg-surface-2 border border-border" style={{ padding: 3 }}>
+              {([["all", "All"], ["live", "Live"], ["paused", "Paused"]] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  onClick={() => setFilter(key)}
+                  className={cn(
+                    "h-[26px] rounded-xs text-[12px] transition-colors duration-[160ms]",
+                    filter === key
+                      ? "bg-elevated text-text-primary font-semibold"
+                      : "text-text-secondary hover:text-text-primary font-medium",
+                  )}
+                  style={{ padding: "0 11px" }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <Link href="/strategies/new">
+              <Button size="sm"><Plus size={14} /> New Strategy</Button>
+            </Link>
+          </div>
+        )}
       </div>
 
       {view === "library" ? (
@@ -424,81 +408,85 @@ export default function StrategiesPage() {
       ) : loading ? (
         <div className="flex flex-col gap-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-14 bg-surface border border-border rounded-md animate-pulse" />
+            <div key={i} className="h-14 bg-surface border border-border rounded-lg animate-pulse" />
           ))}
         </div>
       ) : !rows.length ? (
-        <Card padding="none">
+        <div className="bg-surface border border-border rounded-lg">
           <div className="flex flex-col items-center py-20 text-center">
             <div className="w-14 h-14 rounded-lg bg-surface-2 border border-border flex items-center justify-center mb-4">
               <GitBranch size={24} className="text-text-muted" />
             </div>
-            <div className="text-[15px] font-semibold text-text-primary">No strategies yet</div>
-            <div className="text-[13px] text-text-muted mt-1.5 mb-5">Create your first automated trading strategy.</div>
-            <Link href="/strategies/new">
-              <Button size="sm"><Plus size={14} /> Create Strategy</Button>
-            </Link>
+            <div className="text-[15px] font-semibold text-text-primary">
+              {strategies.length ? `No ${filter} strategies` : "No strategies yet"}
+            </div>
+            <div className="text-[13px] text-text-muted mt-1.5 mb-5">
+              {strategies.length
+                ? "Try a different filter."
+                : "Create your first automated trading strategy."}
+            </div>
+            {!strategies.length && (
+              <Link href="/strategies/new">
+                <Button size="sm"><Plus size={14} /> Create Strategy</Button>
+              </Link>
+            )}
           </div>
-        </Card>
+        </div>
       ) : (
-        <Card padding="none">
-          {/* Header */}
-          <div
-            className="grid items-center px-[18px] border-b border-border sticky top-0 bg-surface z-10"
-            style={{ display: "grid", gridTemplateColumns: COL, gap: 12, padding: "10px 18px" }}
-          >
-            {["Name", "Symbol", "Timeframe", "Action", "Indicators", "Status", ""].map((h, i) => (
-              <span
-                key={i}
-                className="text-[11px] font-semibold text-text-muted uppercase"
-                style={{ letterSpacing: "0.06em", textAlign: i >= 2 && i <= 4 ? "center" : "left" }}
-              >
-                {h}
-              </span>
-            ))}
-          </div>
+        // The 6-column grid can't compress below ~900px without the action buttons
+        // colliding, so it scrolls inside its own container — the page never scrolls sideways.
+        <div className="bg-surface border border-border rounded-lg overflow-x-auto">
+          <div style={{ minWidth: 900 }}>
+            {/* Header */}
+            <div
+              className="grid items-center border-b border-border bg-surface-2"
+              style={{ gridTemplateColumns: COL, gap: 14, padding: "11px 20px" }}
+            >
+              {["Strategy", "Symbol", "Timeframe", "Action", "Status", ""].map((h, i) => (
+                <span
+                  key={i}
+                  className="text-[10.5px] font-bold text-text-muted uppercase"
+                  style={{ letterSpacing: "0.07em", textAlign: i === 2 || i === 3 ? "center" : "left" }}
+                >
+                  {h}
+                </span>
+              ))}
+            </div>
 
-          {/* Rows */}
-          {rows.map((row, i) =>
-            row.type === "pair" ? (
-              <PairRow
-                key={row.key}
-                row={row}
-                first={i === 0}
-                onToggle={togglePair}
-                onDelete={deletePair}
-                onImprove={setImprovementTarget}
-              />
-            ) : (
-              <SingleRow
-                key={row.key}
-                strategy={row.strategy}
-                first={i === 0}
-                onToggle={() => toggleActive(row.strategy)}
-                onDelete={() => { if (confirm("Delete this strategy?")) deleteStrategy(row.strategy.id); }}
-                onImprove={() => setImprovementTarget(row.strategy)}
-                onExecute={() => toggleExecute(row.strategy)}
-                onBacktest={() => setBacktestTarget(row.strategy)}
-              />
-            )
-          )}
-        </Card>
+            {/* Rows */}
+            {rows.map((row, i) =>
+              row.type === "pair" ? (
+                <PairRow
+                  key={row.key}
+                  row={row}
+                  first={i === 0}
+                  onToggle={togglePair}
+                  onDelete={deletePair}
+                  onImprove={setImprovementTarget}
+                />
+              ) : (
+                <SingleRow
+                  key={row.key}
+                  strategy={row.strategy}
+                  first={i === 0}
+                  onToggle={() => toggleActive(row.strategy)}
+                  onDelete={() => { if (confirm("Delete this strategy?")) deleteStrategy(row.strategy.id); }}
+                  onImprove={() => setImprovementTarget(row.strategy)}
+                  onExecute={() => toggleExecute(row.strategy)}
+                  onBacktest={() => setBacktestTarget(row.strategy)}
+                />
+              ),
+            )}
+          </div>
+        </div>
       )}
 
       {improvementTarget && (
-        <ImprovementSidebar
-          strategy={improvementTarget}
-          onClose={() => setImprovementTarget(null)}
-        />
+        <ImprovementSidebar strategy={improvementTarget} onClose={() => setImprovementTarget(null)} />
       )}
-
       {backtestTarget && (
-        <BacktestModal
-          strategy={backtestTarget}
-          onClose={() => setBacktestTarget(null)}
-        />
+        <BacktestModal strategy={backtestTarget} onClose={() => setBacktestTarget(null)} />
       )}
-
       {allocateTarget && (
         <AllocateModal
           strategy={allocateTarget}

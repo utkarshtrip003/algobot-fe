@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useAuthStore } from "@/store/auth";
-import { TrendingUp } from "lucide-react";
+import { CandlestickChart } from "lucide-react";
 import { toast } from "sonner";
 
 function GoogleIcon() {
@@ -32,25 +32,32 @@ export default function Login() {
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center px-6"
-      style={{
-        background:
-          "radial-gradient(120% 80% at 50% -10%, rgba(37,99,235,0.06), transparent 60%), var(--bg-base)",
-      }}
+      className="min-h-screen flex items-center justify-center px-6 relative overflow-hidden"
+      style={{ background: "var(--bg-base)" }}
     >
-      <div className="w-full max-w-[360px]">
-        <div className="bg-surface border border-border rounded-lg" style={{ padding: "36px 28px" }}>
+      <div
+        className="pointer-events-none absolute"
+        style={{
+          top: -200, left: "50%", transform: "translateX(-50%)",
+          width: 820, height: 520, borderRadius: "50%",
+          background: "radial-gradient(circle, rgba(59,130,246,0.16), transparent 62%)",
+        }}
+      />
+
+      <div className="w-full max-w-[380px] relative">
+        <div
+          className="bg-surface border border-border"
+          style={{ padding: "38px 30px", borderRadius: 14, boxShadow: "0 24px 60px -30px rgba(0,0,0,0.6)" }}
+        >
           {/* Logo + promise */}
           <div className="flex flex-col items-center gap-3.5 mb-7">
-            <div className="w-11 h-11 rounded-md bg-accent flex items-center justify-center">
-              <TrendingUp size={20} className="text-white" />
+            <div className="w-11 h-11 rounded-lg bg-accent flex items-center justify-center">
+              <CandlestickChart size={21} className="text-white" />
             </div>
             <div className="text-center">
-              <div className="text-[22px] font-bold tracking-tight text-text-primary">
-                Algo<span className="text-accent">Bot</span>
-              </div>
-              <div className="text-[13px] text-text-muted mt-1.5 leading-snug">
-                Build & test AI trading strategies.<br />Paper-trade them risk-free.
+              <div className="text-[22px] font-bold tracking-tight text-text-primary">AlgoBot</div>
+              <div className="text-[13px] text-text-secondary mt-2" style={{ lineHeight: 1.55 }}>
+                Build &amp; test AI trading strategies.<br />Paper-trade them risk-free.
               </div>
             </div>
           </div>
@@ -60,13 +67,13 @@ export default function Login() {
             type="button"
             onClick={handleGoogle}
             disabled={loading}
-            className="w-full h-11 flex items-center justify-center gap-2.5 rounded-md border border-border-strong bg-white text-[14px] font-medium text-[#3c4043] hover:bg-[#f8f9fa] transition-colors disabled:opacity-60"
+            className="w-full h-12 flex items-center justify-center gap-2.5 rounded-lg bg-white text-[14px] font-semibold text-[#1f2328] hover:bg-[#f2f4f7] transition-colors disabled:opacity-60"
           >
             <GoogleIcon />
             {loading ? "Redirecting…" : "Continue with Google"}
           </button>
 
-          <div className="mt-5 text-center text-[11px] text-text-disabled leading-relaxed">
+          <div className="mt-5 text-center text-[11px] text-text-disabled" style={{ lineHeight: 1.6 }}>
             Paper trading only. No return guarantees.
           </div>
         </div>
