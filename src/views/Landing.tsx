@@ -59,7 +59,7 @@ export default function Landing() {
         style={{
           top: -180, left: "50%", transform: "translateX(-50%)",
           width: 900, height: 520, borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(59,130,246,0.16), transparent 62%)",
+          background: "radial-gradient(circle, rgba(245,197,24,0.16), transparent 62%)",
         }}
       />
 
@@ -67,7 +67,7 @@ export default function Landing() {
       <header className="relative flex items-center justify-between max-w-[1000px] mx-auto" style={{ padding: "20px 28px" }}>
         <div className="flex items-center gap-2.5">
           <div className="w-[30px] h-[30px] rounded-md bg-accent flex items-center justify-center">
-            <CandlestickChart size={16} className="text-white" />
+            <CandlestickChart size={16} className="text-text-on-accent" />
           </div>
           <span className="text-[16px] font-bold tracking-tight text-text-primary">AlgoBot</span>
         </div>
@@ -183,7 +183,7 @@ export default function Landing() {
           className="bg-surface"
           style={{
             borderRadius: 14, border: "1px solid var(--accent)", padding: 26,
-            boxShadow: "0 0 0 1px var(--accent-soft), 0 24px 60px -30px rgba(59,130,246,0.5)",
+            boxShadow: "0 0 0 1px var(--accent-soft), 0 24px 60px -30px rgba(245,197,24,0.5)",
           }}
         >
           <div className="flex items-center justify-between">
@@ -213,7 +213,7 @@ export default function Landing() {
           <button
             onClick={start}
             disabled={loading}
-            className="w-full flex items-center justify-center gap-2.5 h-[46px] rounded-lg bg-accent border border-accent text-white text-[14px] font-semibold hover:bg-accent-hover transition-colors disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2.5 h-[46px] rounded-lg bg-accent border border-accent text-text-on-accent text-[14px] font-semibold hover:bg-accent-hover transition-colors disabled:opacity-60"
             style={{ marginTop: 22 }}
           >
             <GoogleG /> {loading ? "Redirecting…" : "Start free with Google"}

@@ -72,7 +72,7 @@ function BacktestPanel({
                 className={cn(
                   "px-1.5 py-0.5 text-[9px] font-bold rounded transition-colors",
                   activeDays === p.days
-                    ? "bg-accent text-white"
+                    ? "bg-accent text-text-on-accent"
                     : "text-text-muted hover:text-text-primary hover:bg-surface"
                 )}
               >

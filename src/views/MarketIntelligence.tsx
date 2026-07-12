@@ -322,7 +322,7 @@ export default function MarketIntelligence() {
               onClick={() => setPageTab("picks")}
               className={cn(
                 "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors flex-shrink-0 whitespace-nowrap",
-                pageTab === "picks" ? "bg-accent text-white shadow-sm" : "text-text-muted hover:text-text-primary"
+                pageTab === "picks" ? "bg-accent text-text-on-accent shadow-sm" : "text-text-muted hover:text-text-primary"
               )}
             >
               <Star size={12} />Top Picks

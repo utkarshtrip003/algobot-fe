@@ -73,7 +73,7 @@ export function BacktestModal({ strategy, onClose }: { strategy: Strategy; onClo
                   onClick={() => setDays(d)}
                   className={cn(
                     "px-2.5 h-7 text-[11.5px] font-semibold transition-colors",
-                    d === days ? "bg-accent text-white" : "bg-surface text-text-secondary hover:bg-surface-2",
+                    d === days ? "bg-accent text-text-on-accent" : "bg-surface text-text-secondary hover:bg-surface-2",
                   )}
                 >
                   {d >= 365 ? `${d / 365}y` : `${d}d`}

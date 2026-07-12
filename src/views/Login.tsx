@@ -40,7 +40,7 @@ export default function Login() {
         style={{
           top: -200, left: "50%", transform: "translateX(-50%)",
           width: 820, height: 520, borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(59,130,246,0.16), transparent 62%)",
+          background: "radial-gradient(circle, rgba(245,197,24,0.16), transparent 62%)",
         }}
       />
 
@@ -52,7 +52,7 @@ export default function Login() {
           {/* Logo + promise */}
           <div className="flex flex-col items-center gap-3.5 mb-7">
             <div className="w-11 h-11 rounded-lg bg-accent flex items-center justify-center">
-              <CandlestickChart size={21} className="text-white" />
+              <CandlestickChart size={21} className="text-text-on-accent" />
             </div>
             <div className="text-center">
               <div className="text-[22px] font-bold tracking-tight text-text-primary">AlgoBot</div>

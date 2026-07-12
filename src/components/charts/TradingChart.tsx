@@ -752,7 +752,7 @@ export const TradingChart = forwardRef<
               key={tf}
               onClick={() => { clearAppliedStrategy(); setTimeframe(tf); }}
               className={cn("px-2.5 py-1 rounded text-xs font-semibold transition-colors",
-                timeframe === tf ? "bg-accent text-white" : "text-text-secondary hover:text-text-primary")}
+                timeframe === tf ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
             >{tf}</button>
           ))}
         </div>

@@ -84,7 +84,7 @@ export function TradingViewChart({
             href="https://www.tradingview.com/accounts/signin/"
             target="_blank"
             rel="noopener noreferrer"
-            style={{ color:"#3b82f6", textDecoration:"underline", fontWeight:600 }}
+            style={{ color:"var(--accent)", textDecoration:"underline", fontWeight:600 }}
           >
             Log in / Sign up free →
           </a>
@@ -120,8 +120,8 @@ export function TradingViewChart({
               key={t}
               onClick={() => setTf(t)}
               style={{
-                background: tf === t ? "#3b82f6" : "transparent",
-                color: tf === t ? "#fff" : "#9ca3af",
+                background: tf === t ? "var(--accent)" : "transparent",
+                color: tf === t ? "var(--text-on-accent)" : "#9ca3af",
                 border:"none", borderRadius:4, padding:"3px 10px",
                 fontSize:12, cursor:"pointer", fontWeight: tf === t ? 600 : 400,
               }}

@@ -90,7 +90,7 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
         style={{ height: 60, padding: expanded ? "0 18px" : "0 14px" }}
       >
         <div className="w-[30px] h-[30px] rounded-lg bg-accent flex items-center justify-center flex-shrink-0">
-          <CandlestickChart size={17} className="text-white" />
+          <CandlestickChart size={17} className="text-text-on-accent" />
         </div>
         {expanded && (
           <div className="flex flex-col leading-[1.05] whitespace-nowrap">
@@ -105,7 +105,7 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
         <Link
           href="/onboarding"
           title={!expanded ? "New Strategy" : undefined}
-          className="flex items-center justify-center gap-[7px] h-[38px] rounded-lg bg-accent border border-accent text-white text-[13px] font-semibold hover:bg-accent-hover transition-colors duration-[160ms]"
+          className="flex items-center justify-center gap-[7px] h-[38px] rounded-lg bg-accent border border-accent text-text-on-accent text-[13px] font-semibold hover:bg-accent-hover transition-colors duration-[160ms]"
         >
           {expanded ? <><Sparkles size={15} /> New Strategy</> : <Plus size={16} />}
         </Link>
@@ -159,7 +159,7 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
 
         {/* User + sign out */}
         <div className={cn("flex items-center gap-[9px]", expanded ? "px-1" : "justify-center")}>
-          <div className="w-7 h-7 rounded-pill bg-accent text-white flex items-center justify-center text-[12px] font-semibold flex-shrink-0">
+          <div className="w-7 h-7 rounded-pill bg-accent text-text-on-accent flex items-center justify-center text-[12px] font-semibold flex-shrink-0">
             {initials}
           </div>
           {expanded && (

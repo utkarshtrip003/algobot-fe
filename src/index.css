@@ -19,13 +19,14 @@
   --text-secondary: #9aa6b8;
   --text-muted:     #697384;
   --text-disabled:  #48515f;
-  --text-on-accent: #ffffff;
+  /* Dark ink, not white — white on the yellow accent fails contrast badly. */
+  --text-on-accent: #1a1608;
 
-  --accent:        #3b82f6;
-  --accent-hover:  #5b9bff;
-  --accent-active: #2f6fe0;
-  --accent-soft:   rgba(59,130,246,0.14);
-  --accent-ring:   rgba(59,130,246,0.40);
+  --accent:        #f5c518;
+  --accent-hover:  #ffd633;
+  --accent-active: #d9ab0f;
+  --accent-soft:   rgba(245,197,24,0.14);
+  --accent-ring:   rgba(245,197,24,0.40);
 
   --bull:        #26a69a;
   --bull-soft:   rgba(38,166,154,0.14);
