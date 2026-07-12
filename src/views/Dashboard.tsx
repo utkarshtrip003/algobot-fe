@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, type PaperPortfolio, type Strategy } from "@/lib/api";
+import { api, type Strategy } from "@/lib/api";
+import { usePortfolio } from "@/store/portfolio";
 import { Button } from "@/components/ui/Button";
 import {
   TrendingUp, TrendingDown, GitBranch, Percent, Wallet, Sparkles, Briefcase, Activity,
@@ -61,18 +62,15 @@ function Kpi({ label, value, sub, icon: Icon, color }: {
 }
 
 export default function Dashboard() {
-  const [pf, setPf] = useState<PaperPortfolio | null>(null);
+  // Portfolio comes from the shared store — the header renders it too, and two independent
+  // pollers meant /paper/portfolio was fetched twice on every tick.
+  const { pf, loading } = usePortfolio();
   const [strategies, setStrategies] = useState<Strategy[]>([]);
-  const [loading, setLoading] = useState(true);
   const [showAllTrades, setShowAllTrades] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    const load = () => {
-      Promise.all([api.paperPortfolio().catch(() => null), api.listStrategies().catch(() => [])])
-        .then(([p, s]) => { if (!alive) return; if (p) setPf(p); setStrategies(s); })
-        .finally(() => alive && setLoading(false));
-    };
+    const load = () => api.listStrategies().then((s) => alive && setStrategies(s)).catch(() => {});
     load();
     const t = setInterval(load, 30_000);
     return () => { alive = false; clearInterval(t); };
@@ -104,8 +102,11 @@ export default function Dashboard() {
                 <div className="text-[11px] font-semibold uppercase text-text-muted" style={{ letterSpacing: "0.08em" }}>
                   Portfolio value
                 </div>
+                {/* The whole paper wallet, not total_capital_inr — that's only the capital
+                    currently deployed into strategies, which reads as a contradiction next to
+                    the Wallet tile below. */}
                 <div className="font-mono text-[30px] sm:text-[38px] font-bold leading-none mt-2 text-text-primary" style={{ letterSpacing: "-0.02em" }}>
-                  {loading ? "—" : inr(s?.total_capital_inr ?? wallet)}
+                  {loading ? "—" : inr(wallet)}
                 </div>
                 <div className="flex items-center flex-wrap gap-2.5 mt-2.5">
                   <span

@@ -7,10 +7,13 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   const next = searchParams.get("next") ?? "/dashboard";
 
-  // Behind Vercel's proxy, request.url's origin is the internal host, not the
-  // one the browser is on — redirecting there loses the cookie we just set.
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const base = forwardedHost ? `https://${forwardedHost}` : origin;
+  // Behind Vercel's proxy, request.url's origin is the internal host, not the one the browser
+  // is on — redirecting there loses the cookie we just set. Take the scheme from the request
+  // too: hardcoding https sent local sign-ins to https://localhost:3000, which has no TLS and
+  // dies with ERR_SSL_PROTOCOL_ERROR.
+  const forwardedHost  = request.headers.get("x-forwarded-host");
+  const forwardedProto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
+  const base = forwardedHost ? `${forwardedProto}://${forwardedHost}` : origin;
 
   if (!code) {
     return NextResponse.redirect(`${base}/login?error=missing_code`);

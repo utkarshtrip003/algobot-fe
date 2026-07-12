@@ -5,6 +5,17 @@ import { createServerClient } from "@supabase/ssr";
 const PUBLIC_PATHS = ["/", "/login", "/auth/callback"];
 
 export async function middleware(req: NextRequest) {
+  // Supabase falls back to the Site URL when redirectTo isn't in the Redirect URLs allow-list,
+  // so Google drops the OAuth code on "/" instead of /auth/callback. Verified live: after a
+  // real sign-in the browser sat on "/?code=…" and only a refresh reached the dashboard.
+  // Route the code to the handler that knows how to exchange it, wherever it lands.
+  const code = req.nextUrl.searchParams.get("code");
+  if (code && req.nextUrl.pathname !== "/auth/callback") {
+    const url = new URL("/auth/callback", req.url);
+    url.searchParams.set("code", code);
+    return NextResponse.redirect(url);
+  }
+
   let res = NextResponse.next({ request: req });
 
   const supabase = createServerClient(

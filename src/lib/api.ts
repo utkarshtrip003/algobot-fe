@@ -2,11 +2,8 @@ import { supabase } from "@/lib/supabase";
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // Attach the signed-in user's JWT so the backend can scope data to them.
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  const res = await fetch(`${BASE}${path}`, {
+function send(path: string, token: string | undefined, init?: RequestInit) {
+  return fetch(`${BASE}${path}`, {
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -14,6 +11,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
     ...init,
   });
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // Attach the signed-in user's JWT so the backend can scope data to them.
+  const { data } = await supabase.auth.getSession();
+  let res = await send(path, data.session?.access_token, init);
+
+  // The cached access token can be stale (expired, or refreshed by another tab), which the
+  // backend rejects. Force a refresh and retry once rather than surfacing a spurious 401 —
+  // every API call goes through here, so one guard covers all of them.
+  if (res.status === 401) {
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    if (refreshed.session?.access_token) {
+      res = await send(path, refreshed.session.access_token, init);
+    }
+  }
+
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail ?? res.statusText);

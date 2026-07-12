@@ -23,7 +23,10 @@ export const useAuthStore = create<AuthState>(() => ({
   },
 
   signOut: async () => {
-    await supabase.auth.signOut();
+    // scope: "local" — the default is "global", which revokes every refresh token for the
+    // user, so signing out in one browser also signs them out on their phone and every
+    // other tab. Sign out this browser only.
+    await supabase.auth.signOut({ scope: "local" });
     // Hard nav, not router.push: forces middleware to re-run against the now-cleared cookies.
     window.location.href = "/";
   },

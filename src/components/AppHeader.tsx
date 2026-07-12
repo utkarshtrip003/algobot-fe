@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Clock, Menu } from "lucide-react";
-import { api, type PaperPortfolio } from "@/lib/api";
+import { usePortfolio } from "@/store/portfolio";
 
 // Title/subtitle per route. Longest prefix wins so /strategies/new and /strategies/[id]
 // inherit the Strategies heading.
@@ -22,16 +22,8 @@ function inr(v: number) {
 
 export function AppHeader({ onMenu }: { onMenu?: () => void }) {
   const pathname = usePathname();
-  const [pf, setPf]     = useState<PaperPortfolio | null>(null);
+  const { pf }   = usePortfolio();   // shared poll — see src/store/portfolio.ts
   const [time, setTime] = useState("");
-
-  useEffect(() => {
-    let alive = true;
-    const load = () => api.paperPortfolio().then((p) => alive && setPf(p)).catch(() => {});
-    load();
-    const t = setInterval(load, 30_000);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
 
   useEffect(() => {
     const tick = () => setTime(new Date().toLocaleTimeString("en-IN", {
