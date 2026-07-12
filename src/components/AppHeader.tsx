@@ -35,7 +35,7 @@ export function AppHeader({ onMenu }: { onMenu?: () => void }) {
   }, []);
 
   const match = PAGES.find(([p]) => pathname === p || pathname.startsWith(p + "/"));
-  const [, title, sub] = match ?? ["", "AlgoBot", "Paper trading"];
+  const [, title, sub] = match ?? ["", "TradePilot", "Paper trading"];
 
   const pnl    = pf?.summary.total_pnl_inr ?? 0;
   const wallet = pf?.summary.wallet_total_inr;

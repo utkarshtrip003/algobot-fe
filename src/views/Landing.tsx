@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useAuthStore } from "@/store/auth";
-import { TrendingUp, Sparkles, LineChart, Play, Check, ArrowRight, CandlestickChart } from "lucide-react";
+import { TrendingUp, Sparkles, LineChart, Play, Check, ArrowRight } from "lucide-react";
+import { Logo, Wordmark } from "@/components/Logo";
 import { toast } from "sonner";
 
 function GoogleG() {
@@ -66,10 +67,8 @@ export default function Landing() {
       {/* Nav */}
       <header className="relative flex items-center justify-between max-w-[1000px] mx-auto" style={{ padding: "20px 28px" }}>
         <div className="flex items-center gap-2.5">
-          <div className="w-[30px] h-[30px] rounded-md bg-accent flex items-center justify-center">
-            <CandlestickChart size={16} className="text-text-on-accent" />
-          </div>
-          <span className="text-[16px] font-bold tracking-tight text-text-primary">AlgoBot</span>
+          <Logo size={30} />
+          <Wordmark className="text-[16px]" />
         </div>
         <div className="flex items-center" style={{ gap: 18 }}>
           <a href="#features" className="hidden sm:inline text-[13px] text-text-secondary hover:text-text-primary">Features</a>
@@ -120,7 +119,7 @@ export default function Landing() {
             <span className="w-[11px] h-[11px] rounded-full opacity-70" style={{ background: "var(--bear)" }} />
             <span className="w-[11px] h-[11px] rounded-full opacity-70" style={{ background: "var(--warning)" }} />
             <span className="w-[11px] h-[11px] rounded-full opacity-70" style={{ background: "var(--bull)" }} />
-            <span className="font-mono text-[11px] text-text-muted ml-2">algobot.in/dashboard</span>
+            <span className="font-mono text-[11px] text-text-muted ml-2">tradepilot.in/dashboard</span>
           </div>
           <div className="flex items-center justify-between border-b border-border-faint" style={{ padding: "18px 22px" }}>
             <div>
@@ -223,7 +222,7 @@ export default function Landing() {
 
       <footer className="relative text-center max-w-[600px] mx-auto" style={{ padding: "48px 28px 40px" }}>
         <div className="text-[11.5px] text-text-disabled" style={{ lineHeight: 1.7 }}>
-          AlgoBot is a strategy lab and paper-trading tool. Backtests show past performance, not predictions.
+          TradePilot is a strategy lab and paper-trading tool. Backtests show past performance, not predictions.
           Trading involves risk. Not financial advice.
         </div>
       </footer>

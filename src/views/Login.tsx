@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useAuthStore } from "@/store/auth";
-import { CandlestickChart } from "lucide-react";
+import { Logo, Wordmark } from "@/components/Logo";
 import { toast } from "sonner";
 
 function GoogleIcon() {
@@ -51,11 +51,9 @@ export default function Login() {
         >
           {/* Logo + promise */}
           <div className="flex flex-col items-center gap-3.5 mb-7">
-            <div className="w-11 h-11 rounded-lg bg-accent flex items-center justify-center">
-              <CandlestickChart size={21} className="text-text-on-accent" />
-            </div>
+            <Logo size={44} />
             <div className="text-center">
-              <div className="text-[22px] font-bold tracking-tight text-text-primary">AlgoBot</div>
+              <Wordmark className="text-[22px]" />
               <div className="text-[13px] text-text-secondary mt-2" style={{ lineHeight: 1.55 }}>
                 Build &amp; test AI trading strategies.<br />Paper-trade them risk-free.
               </div>

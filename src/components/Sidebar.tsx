@@ -9,6 +9,7 @@ import {
 import { useAuthStore } from "@/store/auth";
 import { useAlertsStore } from "@/store/alerts";
 import { useSession } from "@/lib/useSession";
+import { Logo, Wordmark } from "@/components/Logo";
 import { cn } from "@/lib/utils";
 
 // ponytail: Arbitrage/External(Quiver+QuantConnect)/Paper Trading hidden for launch;
@@ -89,12 +90,10 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
         className="flex items-center gap-2.5 border-b border-border-faint flex-shrink-0"
         style={{ height: 60, padding: expanded ? "0 18px" : "0 14px" }}
       >
-        <div className="w-[30px] h-[30px] rounded-lg bg-accent flex items-center justify-center flex-shrink-0">
-          <CandlestickChart size={17} className="text-text-on-accent" />
-        </div>
+        <Logo size={30} />
         {expanded && (
           <div className="flex flex-col leading-[1.05] whitespace-nowrap">
-            <span className="font-bold text-[15px] tracking-tight text-text-primary">AlgoBot</span>
+            <Wordmark className="text-[15px]" />
             <span className="text-[10.5px] font-medium text-text-muted">Trading engine</span>
           </div>
         )}

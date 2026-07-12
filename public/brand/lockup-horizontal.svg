@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="220" viewBox="0 0 720 220">
+<rect width="720" height="220" fill="none"/>
+<g transform="translate(20,50)">
+<rect width="120" height="120" rx="28" fill="#141414"/>
+<g transform="translate(23,23) scale(0.74)">
+<polygon points="96,6 8,40 42,52" fill="#FFC400"/>
+<polygon points="96,6 42,52 46,92" fill="#E3A400"/>
+<polygon points="42,52 46,92 33,72" fill="#BE8A00"/>
+</g>
+</g>
+<text x="168" y="118" font-family="Arial, Helvetica, sans-serif" font-size="58" font-weight="700" letter-spacing="-2" fill="#141414">TradePilot</text>
+<rect x="170" y="132" width="228" height="6" rx="3" fill="#FFC400"/>
+<text x="171" y="170" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="400" letter-spacing="0.4" fill="#8A8A8A">AI strategies · backtest · paper trade</text>
+</svg>
