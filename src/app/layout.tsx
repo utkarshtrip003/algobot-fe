@@ -19,10 +19,10 @@ export const metadata: Metadata = {
     template: "%s · TradePilot",
   },
   description:
-    "TradePilot (TradePilot AI) turns plain-English ideas into real trading strategies — " +
+    "TradePilot (Trade Pilot AI) turns plain-English ideas into real trading strategies — " +
     "AI-built, backtested on live market data, and paper-traded 24/7 on virtual money. Free to use.",
   keywords: [
-    "TradePilot", "TradePilot AI", "tradepilotai", "AI trading bot", "no-code trading strategies",
+    "TradePilot", "TradePilot AI", "Trade Pilot AI", "Trade Pilot", "tradepilotai", "AI trading bot", "no-code trading strategies",
     "algo trading India", "paper trading app", "backtesting", "NSE algo trading", "crypto trading bot",
   ],
   applicationName: "TradePilot",
@@ -65,7 +65,7 @@ const JSON_LD = {
       "@type": "WebSite",
       "@id": `${SITE}/#website`,
       name: "TradePilot",
-      alternateName: ["TradePilot AI", "tradepilotai"],
+      alternateName: ["TradePilot AI", "Trade Pilot AI", "Trade Pilot", "tradepilotai"],
       url: SITE,
       publisher: { "@id": `${SITE}/#org` },
     },
@@ -79,7 +79,7 @@ const JSON_LD = {
     {
       "@type": "WebApplication",
       name: "TradePilot",
-      alternateName: ["TradePilot AI", "tradepilotai"],
+      alternateName: ["TradePilot AI", "Trade Pilot AI", "Trade Pilot", "tradepilotai"],
       url: SITE,
       applicationCategory: "FinanceApplication",
       operatingSystem: "Web",
