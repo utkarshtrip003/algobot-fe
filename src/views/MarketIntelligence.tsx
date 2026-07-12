@@ -142,13 +142,13 @@ function PickColumn({
   title: string; emoji: string; picks: NewsMomentumPick[]; emptyMsg: string;
 }) {
   return (
-    <div className="flex flex-col flex-1 min-w-0 border-r border-border last:border-r-0">
+    <div className="flex flex-col flex-1 min-w-0 border-b lg:border-b-0 lg:border-r border-border last:border-b-0 lg:last:border-r-0">
       <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-surface-2/40">
         <span className="text-base">{emoji}</span>
         <span className="text-[13px] font-bold text-text-primary">{title}</span>
         <span className="ml-auto text-[11px] text-text-muted">Top 5</span>
       </div>
-      <div className="flex flex-col gap-2 p-3 flex-1 overflow-y-auto">
+      <div className="flex flex-col gap-2 p-3 lg:flex-1 lg:overflow-y-auto">
         {picks.length === 0 ? (
           <p className="text-[12px] text-text-muted text-center pt-8">{emptyMsg}</p>
         ) : (
@@ -211,7 +211,7 @@ function TopPicksPanel({ loading }: { loading: boolean }) {
 
   if (loading || fetching) {
     return (
-      <div className="flex gap-3 p-4 flex-1">
+      <div className="flex flex-col lg:flex-row gap-3 p-4 flex-1">
         {[1, 2, 3].map(i => (
           <div key={i} className="flex-1 flex flex-col gap-2">
             {Array.from({ length: 5 }).map((_, j) => (
@@ -226,7 +226,7 @@ function TopPicksPanel({ loading }: { loading: boolean }) {
   if (!picks?.configured) return <NoKeyBanner />;
 
   return (
-    <div className="flex flex-1 min-h-0 overflow-hidden">
+    <div className="flex flex-col lg:flex-row flex-1 min-h-0 lg:overflow-hidden">
       <PickColumn title="Stocks"  emoji="📈" picks={picks.stocks} emptyMsg="No stock mentions found today" />
       <PickColumn title="Crypto"  emoji="₿"  picks={picks.crypto} emptyMsg="No crypto mentions found today" />
       <PickColumn title="Forex"   emoji="💱" picks={picks.forex}  emptyMsg="No forex mentions found today" />
@@ -299,27 +299,19 @@ export default function MarketIntelligence() {
   }, [lastRefresh]);
 
   return (
-    <div className="flex flex-col h-full min-h-0" style={{ background: "var(--bg-base)" }}>
-      {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-border flex-shrink-0 bg-surface">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-md bg-accent-soft flex items-center justify-center">
-            <Newspaper size={17} className="text-accent" />
-          </div>
-          <div>
-            <h1 className="text-[16px] font-bold text-text-primary">Market Intelligence</h1>
-            <p className="text-[12px] text-text-muted">News · Sentiment · Momentum · powered by Finnhub</p>
-          </div>
-        </div>
+    <div className="flex flex-col lg:h-full min-h-0" style={{ background: "var(--bg-base)" }}>
+      {/* Toolbar. The page title lives in AppHeader now, so it isn't repeated here —
+          that also frees the width the tabs need on a phone. */}
+      <div className="flex items-center justify-between flex-wrap gap-2 px-4 sm:px-5 py-3 border-b border-border flex-shrink-0 bg-surface">
         <div className="flex items-center gap-2">
-          {/* Top-level page tabs */}
-          <div className="flex items-center gap-0.5 bg-surface-2 border border-border rounded-lg p-0.5">
+          {/* Top-level page tabs — scroll rather than wrap, so the row stays one line */}
+          <div className="flex items-center gap-0.5 bg-surface-2 border border-border rounded-lg p-0.5 overflow-x-auto max-w-full">
             {NEWS_TABS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 onClick={() => setPageTab(id)}
                 className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors",
+                  "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors flex-shrink-0 whitespace-nowrap",
                   pageTab === id ? "bg-surface-2 text-text-primary shadow-sm" : "text-text-muted hover:text-text-primary"
                 )}
               >
@@ -329,20 +321,23 @@ export default function MarketIntelligence() {
             <button
               onClick={() => setPageTab("picks")}
               className={cn(
-                "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors",
+                "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors flex-shrink-0 whitespace-nowrap",
                 pageTab === "picks" ? "bg-accent text-white shadow-sm" : "text-text-muted hover:text-text-primary"
               )}
             >
               <Star size={12} />Top Picks
             </button>
           </div>
-          <span className="text-[11px] text-text-muted">
+        </div>
+
+        <div className="flex items-center gap-2 ml-auto">
+          <span className="hidden sm:inline text-[11px] text-text-muted whitespace-nowrap">
             {secAgo < 10 ? "Just updated" : `${secAgo}s ago`}
           </span>
           <button
             onClick={() => pageTab !== "picks" ? load(pageTab as Category, true) : undefined}
             disabled={loading}
-            className="flex items-center gap-1.5 text-[12px] text-text-secondary hover:text-text-primary border border-border rounded-lg px-2.5 py-1.5 transition-colors"
+            className="flex items-center gap-1.5 text-[12px] text-text-secondary hover:text-text-primary border border-border rounded-lg px-2.5 py-1.5 transition-colors flex-shrink-0"
           >
             <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
             Refresh
@@ -355,12 +350,14 @@ export default function MarketIntelligence() {
       ) : pageTab === "picks" ? (
         <TopPicksPanel loading={false} />
       ) : (
-        <div className="flex flex-1 min-h-0 overflow-hidden">
+        // Below lg the rail stacks under the feed and the page scrolls as one; at lg+ the two
+        // become independent scroll panes side by side.
+        <div className="flex flex-col lg:flex-row flex-1 min-h-0 lg:overflow-hidden">
           {/* ── Left: news feed ─────────────────────────────── */}
-          <div className="flex-1 flex flex-col min-w-0 border-r border-border">
+          <div className="flex-1 flex flex-col min-w-0 lg:border-r border-border">
 
             {/* Articles */}
-            <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2">
+            <div className="lg:flex-1 lg:overflow-y-auto px-3 sm:px-4 py-3 flex flex-col gap-2">
               {loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="h-[78px] bg-surface border border-border rounded-lg animate-pulse" />
@@ -378,7 +375,7 @@ export default function MarketIntelligence() {
           </div>
 
           {/* ── Right: momentum picks ────────────────────────── */}
-          <div className="w-[300px] flex-shrink-0 flex flex-col bg-surface">
+          <div className="w-full lg:w-[300px] flex-shrink-0 flex flex-col bg-surface border-t lg:border-t-0 border-border">
             {/* Panel header */}
             <div className="flex items-center gap-2 px-4 py-3 border-b border-border flex-shrink-0">
               <Zap size={14} className="text-accent" />
@@ -387,7 +384,7 @@ export default function MarketIntelligence() {
             </div>
 
             {/* Split: bullish / bearish */}
-            <div className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-4">
+            <div className="lg:flex-1 lg:overflow-y-auto px-3 py-3 flex flex-col gap-4">
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="h-[72px] bg-surface-2 border border-border rounded-lg animate-pulse" />
