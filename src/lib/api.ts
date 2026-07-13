@@ -41,6 +41,9 @@ export const api = {
   candles: (symbol: string, timeframe = "5m") =>
     request<CandleBar[]>(`/market-data/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${timeframe}`),
 
+  searchSymbols: (q: string, market: "crypto" | "stocks") =>
+    request<SymbolHit[]>(`/market-data/search?q=${encodeURIComponent(q)}&market=${market}`),
+
   quote: (symbol: string) =>
     request<Quote>(`/market-data/quote?symbol=${encodeURIComponent(symbol)}`),
 
@@ -250,6 +253,12 @@ export interface StrategyIndicator {
   params: Record<string, number>;
   condition: string;
   threshold: number | null;
+}
+
+export interface SymbolHit {
+  symbol: string;
+  name: string;
+  exchange: string | null;   // null for crypto — there is no exchange to pick
 }
 
 export interface Strategy {

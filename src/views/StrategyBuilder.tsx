@@ -8,8 +8,10 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
+import { SymbolSearch } from "@/components/SymbolSearch";
 import { Plus, Trash2, ArrowLeft, Save, TrendingUp, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
 
 // ── Indicator metadata ──────────────────────────────────────────────────────────
@@ -265,6 +267,10 @@ export default function StrategyBuilder() {
   const [qty,         setQty]         = useState<number | null>(null);
   const [indicators,  setIndicators]  = useState<(IndicatorBody & { _id?: string })[]>([]);
 
+  // Crypto has no exchange — the data source keys off the "-USD" suffix, so the symbol itself
+  // decides the market. (This is why the form could show DOGE-USD sitting on "NSE".)
+  const market: "crypto" | "stocks" = /-USD[T]?$/i.test(symbol) ? "crypto" : "stocks";
+
   useEffect(() => {
     if (!isNew) {
       api.getStrategy(id!).then((s) => {
@@ -429,9 +435,40 @@ export default function StrategyBuilder() {
       <Card className="mb-4 space-y-4">
         <h2 className="text-sm font-semibold text-gray-300">Basic Settings</h2>
         <Input label="Strategy Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <div className="grid grid-cols-2 gap-3">
-          <Input label="Symbol (e.g. RELIANCE.NS or BTC-USD)" value={symbol} onChange={(e) => setSymbol(e.target.value)} />
-          <Select label="Exchange" options={EXCHANGES} value={exchange} onChange={(e) => setExchange(e.target.value)} />
+        {/* Market picker — decides which universe the symbol search covers. */}
+        <div className="inline-flex gap-0.5 rounded-sm bg-surface-2 border border-border" style={{ padding: 3 }}>
+          {([["crypto", "Crypto"], ["stocks", "Stocks (NSE)"]] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                // Switching market invalidates the symbol — a crypto pair is meaningless on NSE.
+                if (key === market) return;
+                setSymbol(key === "crypto" ? "BTC-USD" : "RELIANCE.NS");
+                setExchange(key === "crypto" ? "" : "NSE");
+              }}
+              className={cn(
+                "h-[26px] px-3 rounded-xs text-[12px] transition-colors",
+                market === key
+                  ? "bg-elevated text-text-primary font-semibold"
+                  : "text-text-secondary hover:text-text-primary font-medium",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className={cn("grid gap-3", market === "crypto" ? "grid-cols-1" : "grid-cols-2")}>
+          <SymbolSearch
+            value={symbol}
+            market={market}
+            onSelect={(sym, exch) => { setSymbol(sym); setExchange(exch ?? ""); }}
+          />
+          {/* No exchange for crypto — there isn't one. */}
+          {market === "stocks" && (
+            <Select label="Exchange" options={EXCHANGES} value={exchange} onChange={(e) => setExchange(e.target.value)} />
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Select label="Timeframe" options={TIMEFRAMES} value={timeframe} onChange={(e) => setTimeframe(e.target.value)} />
