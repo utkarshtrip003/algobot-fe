@@ -75,6 +75,18 @@ export const api = {
   dismissAlert: (id: string) => request<void>(`/alerts/${id}/dismiss`, { method: "PATCH" }),
   deleteAlert:  (id: string) => request<void>(`/alerts/${id}`, { method: "DELETE" }),
 
+  // ── Brokers (bring-your-own API key) ────────────────────────────────────────
+  supportedBrokers: () => request<SupportedBroker[]>("/brokers/supported"),
+  myBrokers:        () => request<BrokerConnection[]>("/brokers"),
+  connectBroker:    (broker: string, body: { api_key: string; api_secret: string }) =>
+    request<{ broker: string; status: string; balances?: Record<string, number> }>(`/brokers/${broker}`, {
+      method: "POST", body: JSON.stringify(body),
+    }),
+  disconnectBroker: (broker: string) =>
+    request<void>(`/brokers/${broker}`, { method: "DELETE" }),
+  brokerBalances:   (broker: string) =>
+    request<{ balances: Record<string, number> }>(`/brokers/${broker}/balances`),
+
   // ── Zerodha ─────────────────────────────────────────────────────────────────
   zerodhaStatus:   () => request<ZerodhaStatus>("/zerodha/status"),
   zerodhaLoginUrl: () => request<{ url: string }>("/zerodha/login-url"),
@@ -253,6 +265,21 @@ export interface StrategyIndicator {
   params: Record<string, number>;
   condition: string;
   threshold: number | null;
+}
+
+export interface SupportedBroker {
+  id: string;
+  name: string;
+  asset: string;
+  region: string;
+  help: string;
+}
+
+export interface BrokerConnection {
+  broker: string;
+  status: "connected" | "error";
+  last_error: string | null;
+  connected_at: string;
 }
 
 export interface SymbolHit {

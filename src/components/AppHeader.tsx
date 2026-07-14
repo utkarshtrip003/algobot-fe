@@ -13,6 +13,7 @@ const PAGES: Array<[string, string, string]> = [
   ["/chart",          "Charts",        "Price action, indicators & signals"],
   ["/alerts",         "Alerts",        "Signals fired by your strategies"],
   ["/intel",          "Intelligence",  "Market news & momentum"],
+  ["/brokers",        "Brokers",       "Connect your exchange accounts"],
   ["/onboarding",     "Create",        "Describe an idea — Claude builds it"],
 ];
 

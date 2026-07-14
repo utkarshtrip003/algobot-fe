@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, CandlestickChart, GitBranch, Bell,
-  LogOut, PanelLeftClose, PanelLeftOpen, Newspaper, Sparkles, Plus,
+  LogOut, PanelLeftClose, PanelLeftOpen, Newspaper, Sparkles, Plus, Link2,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useAlertsStore } from "@/store/alerts";
@@ -22,6 +22,7 @@ const TRADING = [
 ];
 const RESEARCH = [
   { to: "/intel",      icon: Newspaper,        label: "Intelligence" },
+  { to: "/brokers",    icon: Link2,            label: "Brokers"      },
 ];
 
 export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean; onClose?: () => void } = {}) {
