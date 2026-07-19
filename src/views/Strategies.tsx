@@ -232,19 +232,8 @@ function SingleRow({ strategy: s, first, onToggle, onDelete, onImprove, onExecut
         >
           {paper ? <><Square size={11} /> Stop</> : <><Play size={11} /> Paper</>}
         </button>
-        <button
-          type="button"
-          title={real ? "Stop real-money trading" : "Go live — trade real money on your exchange"}
-          onClick={real ? onStopReal : onGoReal}
-          className={cn(
-            "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm border text-[11.5px] font-semibold transition-colors",
-            real
-              ? "border-bear-border bg-bear-soft text-bear hover:bg-bear-soft/70"
-              : "border-bull-border bg-bull-soft text-bull hover:bg-bull-soft/70",
-          )}
-        >
-          {real ? <><Square size={11} /> Stop real</> : <><Zap size={11} /> Go real</>}
-        </button>
+        {/* ponytail: Go-live (real money) button hidden for all users. Restore this block to
+            re-expose real-money trading. */}
         <div className="flex gap-1.5 opacity-50 group-hover:opacity-100 transition-opacity duration-[160ms]">
           <IconBtn title="Backtest" onClick={onBacktest}><BarChart2 size={13} /></IconBtn>
           <IconBtn title="AI Optimize" tone="accent" onClick={onImprove}><Sparkles size={13} /></IconBtn>

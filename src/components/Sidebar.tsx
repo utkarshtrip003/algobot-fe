@@ -22,7 +22,8 @@ const TRADING = [
 ];
 const RESEARCH = [
   { to: "/intel",      icon: Newspaper,        label: "Intelligence" },
-  { to: "/brokers",    icon: Link2,            label: "Brokers"      },
+  // ponytail: Brokers (exchange connectors) hidden for all users — real-money trading is off.
+  // Restore this line to re-expose the connector page.
 ];
 
 export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean; onClose?: () => void } = {}) {
