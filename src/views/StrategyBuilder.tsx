@@ -145,6 +145,30 @@ const INDICATOR_DEFS: Record<string, {
   },
 };
 
+// Demo prompts — mirror the top profitable crypto strategies in the backend library.
+// Clicking one fills the AI box and generates it, so a fresh/demo account can spin up a
+// known-good strategy in one click. Stats are the library's live-backtest results.
+const DEMO_PROMPTS: Array<{ label: string; stat: string; prompt: string }> = [
+  {
+    label: "BTC mean reversion",
+    stat: "+20% BTC · 1mo",
+    prompt:
+      "Buy BTC-USD on the 15-minute chart when price touches the lower Bollinger Band, RSI is below 38, and volume is above average. Sell when price touches the upper Bollinger Band with RSI above 62.",
+  },
+  {
+    label: "SOL momentum",
+    stat: "+28% SOL · 1mo",
+    prompt:
+      "Buy SOL-USD on the 15-minute chart when MACD crosses above its signal line and RSI is between 45 and 65. Sell on the reverse MACD cross below the signal line.",
+  },
+  {
+    label: "ETH VWAP intraday",
+    stat: "+5% ETH · 59% WR",
+    prompt:
+      "Buy ETH-USD on the 15-minute chart when price crosses above VWAP and RSI is above 50. Sell when price crosses below VWAP and RSI is below 50.",
+  },
+];
+
 const TIMEFRAMES = ["1m","5m","15m","30m","1h","4h","1d"].map((v) => ({ value: v, label: v }));
 const LOGICS     = [{ value: "AND", label: "ALL conditions must match (AND)" }, { value: "OR", label: "ANY condition matches (OR)" }];
 const ACTIONS    = [{ value: "BUY", label: "BUY Signal" }, { value: "SELL", label: "SELL Signal" }, { value: "BOTH", label: "LONG/SHORT (flip)" }];
@@ -297,11 +321,13 @@ export default function StrategyBuilder() {
     }
   }, [id]);
 
-  async function generateFromAI() {
-    if (!aiText.trim()) return;
+  async function generateFromAI(text?: string) {
+    const prompt = (text ?? aiText).trim();
+    if (!prompt) return;
+    if (text) setAiText(text);
     setAiLoading(true);
     try {
-      const result = await api.aiGenerateStrategy(aiText);
+      const result = await api.aiGenerateStrategy(prompt);
       setName(result.name ?? "AI Strategy");
       setSymbol(result.symbol ?? "RELIANCE.NS");
       setExchange(result.exchange ?? "NSE");
@@ -410,9 +436,25 @@ export default function StrategyBuilder() {
           value={aiText}
           onChange={(e) => setAiText(e.target.value)}
         />
+        {/* Demo prompts — one click fills the box and generates a known-good crypto strategy. */}
+        <div className="flex flex-wrap gap-2 mt-3">
+          {DEMO_PROMPTS.map((d) => (
+            <button
+              key={d.label}
+              type="button"
+              onClick={() => generateFromAI(d.prompt)}
+              disabled={aiLoading}
+              className="flex items-center gap-2 px-2.5 py-1 rounded-full border border-accent/30 bg-accent/5 text-xs text-gray-200 hover:bg-accent/10 disabled:opacity-50 transition-colors"
+            >
+              <Sparkles size={12} className="text-accent" />
+              {d.label}
+              <span className="font-mono text-[10px] text-bull">{d.stat}</span>
+            </button>
+          ))}
+        </div>
         <div className="flex gap-2 mt-2">
           <Button
-            onClick={generateFromAI}
+            onClick={() => generateFromAI()}
             disabled={aiLoading || !aiText.trim()}
             className="flex items-center gap-2"
           >
