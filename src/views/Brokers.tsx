@@ -2,9 +2,55 @@
 import { useEffect, useState } from "react";
 import { api, type SupportedBroker, type BrokerConnection } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
-import { Link2, Check, Trash2, ShieldAlert, Loader2, AlertTriangle } from "lucide-react";
+import { Link2, Check, Trash2, ShieldAlert, Loader2, AlertTriangle, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+
+// Where to create the key + the exact steps to find the two fields. Keyed by broker id;
+// brokers without an entry just don't show the guide.
+const KEY_GUIDES: Record<string, { url: string; steps: string[] }> = {
+  coindcx: {
+    url: "https://coindcx.com/api-dashboard",
+    steps: [
+      "Log in at coindcx.com and open the API Dashboard.",
+      "Click Create API Key and complete the email / 2FA verification.",
+      "Enable the Trading permission. Leave Withdrawals OFF.",
+      "Copy the API Key and API Secret shown — the secret is shown only once.",
+      "Paste both below. If you lose the secret, delete the key and make a new one.",
+    ],
+  },
+  binance: {
+    url: "https://www.binance.com/en/my/settings/api-management",
+    steps: [
+      "Log in at binance.com and open API Management.",
+      "Click Create API → System generated, label it, and pass 2FA.",
+      "Edit restrictions: enable Spot & Margin Trading. Leave Withdrawals OFF.",
+      "Optional but safer: restrict the key to your server's IP address.",
+      "Copy the API Key and Secret Key — the secret is shown only once.",
+    ],
+  },
+};
+
+function KeyGuide({ brokerId }: { brokerId: string }) {
+  const guide = KEY_GUIDES[brokerId];
+  if (!guide) return null;
+  return (
+    <details className="mt-3 rounded-md border border-border bg-surface-2/50">
+      <summary className="flex items-center gap-1.5 px-3 py-2 text-[12px] font-medium text-text-secondary cursor-pointer select-none hover:text-text-primary">
+        <HelpCircle size={13} /> How do I find the API key and secret?
+      </summary>
+      <ol className="list-decimal pl-8 pr-3 pb-3 space-y-1.5 text-[12px] text-text-secondary leading-relaxed">
+        {guide.steps.map((s, i) => <li key={i}>{s}</li>)}
+      </ol>
+      <div className="px-3 pb-3">
+        <a href={guide.url} target="_blank" rel="noopener noreferrer"
+           className="text-[12px] text-accent hover:underline">
+          Open the exchange API page →
+        </a>
+      </div>
+    </details>
+  );
+}
 
 function ConnectForm({ broker, onDone }: { broker: SupportedBroker; onDone: () => void }) {
   const [key, setKey]       = useState("");
@@ -156,7 +202,10 @@ export default function BrokersPage() {
                     Connected {new Date(conn.connected_at).toLocaleDateString("en-IN")} · keys stored encrypted
                   </div>
                 ) : (
-                  <ConnectForm broker={b} onDone={load} />
+                  <>
+                    <KeyGuide brokerId={b.id} />
+                    <ConnectForm broker={b} onDone={load} />
+                  </>
                 )}
               </div>
             );
