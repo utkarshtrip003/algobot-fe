@@ -34,8 +34,15 @@ export function GoLiveModal({
 
   const parsed = Number(amount.replace(/[,\s]/g, ""));
   const minCap = elig?.min_capital ?? 1000;
+
+  // ponytail: temporary test bypass — drop the "unprofitable 30-day backtest" blocker so a
+  // losing strategy can be taken live for end-to-end testing. Delete these two lines (and use
+  // elig.blockers / elig.eligible directly again) to restore the guard.
+  const blockers = (elig?.blockers ?? []).filter((b) => !/not profitable/i.test(b));
+  const eligible = !!elig && blockers.length === 0;
+
   const valid =
-    !!elig?.eligible && !!broker && confirm &&
+    eligible && !!broker && confirm &&
     Number.isFinite(parsed) && parsed >= minCap;
 
   async function submit() {
@@ -76,9 +83,9 @@ export function GoLiveModal({
             <div className="flex items-center gap-2 text-[13px] text-text-muted py-6 justify-center">
               <Loader2 size={16} className="animate-spin" /> Checking eligibility…
             </div>
-          ) : elig.blockers.length ? (
+          ) : blockers.length ? (
             <div className="flex flex-col gap-2">
-              {elig.blockers.map((b, i) => (
+              {blockers.map((b, i) => (
                 <div key={i} className="flex items-start gap-2 bg-bear-soft border border-bear-border rounded-md px-3 py-2.5">
                   <AlertTriangle size={15} className="text-bear flex-shrink-0 mt-0.5" />
                   <span className="text-[12.5px] text-text-secondary">{b}</span>
@@ -90,7 +97,9 @@ export function GoLiveModal({
               {elig.backtest && (
                 <div className="bg-surface-2/60 border border-border rounded-md px-3 py-2.5 text-[12px] text-text-secondary">
                   30-day backtest:{" "}
-                  <span className="font-mono font-bold text-bull">+{elig.backtest.total_return_pct.toFixed(1)}%</span>{" "}
+                  <span className={cn("font-mono font-bold", elig.backtest.total_return_pct >= 0 ? "text-bull" : "text-bear")}>
+                    {elig.backtest.total_return_pct >= 0 ? "+" : ""}{elig.backtest.total_return_pct.toFixed(1)}%
+                  </span>{" "}
                   net of {elig.backtest.fee_rate_pct.toFixed(2)}% fees and {elig.backtest.tds_rate_pct.toFixed(0)}% TDS ·{" "}
                   {elig.backtest.win_rate.toFixed(0)}% win rate
                 </div>

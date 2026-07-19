@@ -9,7 +9,8 @@ import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { SymbolSearch } from "@/components/SymbolSearch";
-import { Plus, Trash2, ArrowLeft, Save, TrendingUp, Sparkles, Wand2 } from "lucide-react";
+import { BacktestModal } from "@/components/BacktestModal";
+import { Plus, Trash2, ArrowLeft, Save, TrendingUp, Sparkles, Wand2, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -255,6 +256,7 @@ export default function StrategyBuilder() {
   const [aiText, setAiText] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [improving, setImproving] = useState(false);
+  const [showBacktest, setShowBacktest] = useState(false);
 
   // Form state
   const [name,        setName]        = useState("My Strategy");
@@ -529,17 +531,33 @@ export default function StrategyBuilder() {
         )}
       </Card>
 
-      {/* Save */}
-      <Button onClick={save} disabled={loading} className="w-full" size="lg">
-        <Save size={16} />
-        {loading ? "Saving…" : isNew ? "Create Strategy" : "Save Changes"}
-      </Button>
+      {/* Save + Backtest. Backtest runs on the backend by id, i.e. the last *saved* version —
+          so it's only offered once the strategy exists. Save edits first to backtest them. */}
+      <div className="flex gap-2">
+        {!isNew && (
+          <Button variant="secondary" onClick={() => setShowBacktest(true)} size="lg">
+            <BarChart3 size={16} /> Backtest
+          </Button>
+        )}
+        <Button onClick={save} disabled={loading} className="flex-1" size="lg">
+          <Save size={16} />
+          {loading ? "Saving…" : isNew ? "Create Strategy" : "Save Changes"}
+        </Button>
+      </div>
 
       <AddIndicatorModal
         open={showAddInd}
         onClose={() => setShowAddInd(false)}
         onAdd={addIndicator}
       />
+
+      {showBacktest && !isNew && (
+        // Modal only reads id/name/symbol/timeframe/action; the rest of Strategy is unused here.
+        <BacktestModal
+          strategy={{ id: id!, name, symbol, timeframe, action } as Strategy}
+          onClose={() => setShowBacktest(false)}
+        />
+      )}
     </div>
   );
 }
