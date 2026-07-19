@@ -93,14 +93,17 @@ function IconBtn({ title, onClick, children, tone = "default", href }: {
 }
 
 // ── Pair row ──────────────────────────────────────────────────────────────────
-function PairRow({ row, first, onToggle, onDelete, onImprove }: {
+function PairRow({ row, first, onToggle, onDelete, onImprove, onExecute, onBacktest }: {
   row: PairedStrategy; first: boolean;
   onToggle: (ids: string[], active: boolean) => void;
   onDelete: (ids: string[]) => void;
   onImprove: (s: Strategy) => void;
+  onExecute: () => void;
+  onBacktest: () => void;
 }) {
   const { buy, sell } = row;
   const active = buy.is_active && sell.is_active;
+  const paper = buy.auto_execute && sell.auto_execute;
   const baseName = buy.name.replace(/ —\s*BUY$/i, "").trim();
 
   return (
@@ -118,7 +121,16 @@ function PairRow({ row, first, onToggle, onDelete, onImprove }: {
           <ArrowLeftRight size={15} style={{ color: "var(--accent)" }} />
         </div>
         <div className="min-w-0">
-          <div className="text-[13.5px] font-semibold text-text-primary truncate">{baseName}</div>
+          <div className="flex items-center gap-[7px]">
+            <span className="text-[13.5px] font-semibold text-text-primary truncate">{baseName}</span>
+            {paper && (
+              <span title="Paper auto-trading (virtual money)"
+                    className="inline-flex items-center text-[8.5px] font-bold rounded-pill flex-shrink-0"
+                    style={{ padding: "2px 6px", background: "var(--accent-soft)", color: "var(--accent)" }}>
+                PAPER
+              </span>
+            )}
+          </div>
           <div className="text-[11px] text-text-muted mt-0.5 truncate">
             {buy.strategy_indicators?.length ?? 0} long · {sell.strategy_indicators?.length ?? 0} short indicators
           </div>
@@ -136,13 +148,26 @@ function PairRow({ row, first, onToggle, onDelete, onImprove }: {
         </span>
       </div>
 
-      <div
-        className="flex gap-1.5 justify-end items-center opacity-50 group-hover:opacity-100 transition-opacity duration-[160ms]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <IconBtn title="Improve BUY side" tone="accent" onClick={() => onImprove(buy)}><Sparkles size={13} /></IconBtn>
-        <IconBtn title="Edit BUY side" href={`/strategies/${buy.id}`}><Pencil size={13} /></IconBtn>
-        <IconBtn title="Delete pair" tone="bear" onClick={() => onDelete([buy.id, sell.id])}><Trash2 size={13} /></IconBtn>
+      <div className="flex gap-1.5 justify-end items-center" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          title={paper ? "Stop paper trading (both sides)" : "Execute — paper trade both sides"}
+          onClick={onExecute}
+          className={cn(
+            "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm border text-[11.5px] font-semibold transition-colors",
+            paper
+              ? "border-bear-border bg-bear-soft text-bear hover:bg-bear-soft/70"
+              : "border-border-strong text-text-secondary hover:bg-surface-2",
+          )}
+        >
+          {paper ? <><Square size={11} /> Stop</> : <><Play size={11} /> Paper</>}
+        </button>
+        <div className="flex gap-1.5 opacity-50 group-hover:opacity-100 transition-opacity duration-[160ms]">
+          <IconBtn title="Backtest pair" onClick={onBacktest}><BarChart2 size={13} /></IconBtn>
+          <IconBtn title="Improve BUY side" tone="accent" onClick={() => onImprove(buy)}><Sparkles size={13} /></IconBtn>
+          <IconBtn title="Edit BUY side" href={`/strategies/${buy.id}`}><Pencil size={13} /></IconBtn>
+          <IconBtn title="Delete pair" tone="bear" onClick={() => onDelete([buy.id, sell.id])}><Trash2 size={13} /></IconBtn>
+        </div>
       </div>
     </div>
   );
@@ -270,6 +295,8 @@ export default function StrategiesPage() {
   const [improvementTarget, setImprovementTarget] = useState<Strategy | null>(null);
   const [backtestTarget, setBacktestTarget] = useState<Strategy | null>(null);
   const [allocateTarget, setAllocateTarget] = useState<Strategy | null>(null);
+  const [allocatePairTarget, setAllocatePairTarget] = useState<PairedStrategy | null>(null);
+  const [pairBacktestTarget, setPairBacktestTarget] = useState<Strategy | null>(null);
   const [goLiveTarget, setGoLiveTarget] = useState<Strategy | null>(null);
   const [view, setView] = useState<"mine" | "library">("mine");
   const [filter, setFilter] = useState<Filter>("all");
@@ -321,6 +348,31 @@ export default function StrategiesPage() {
       toast.success(`Stopped real trading for ${s.name}`);
     } catch {
       toast.error("Failed to stop real trading");
+    }
+  }
+
+  // Paper-trade a pair = enable auto_execute on both legs. Enabling opens the allocation
+  // modal; disabling stops both immediately. Capital is split evenly across the two legs.
+  function togglePairExecute(row: PairedStrategy) {
+    if (!(row.buy.auto_execute && row.sell.auto_execute)) { setAllocatePairTarget(row); return; }
+    Promise.all([row.buy, row.sell].map((s) => api.updateStrategy(s.id, { auto_execute: false })))
+      .then((upd) => {
+        setStrategies((p) => p.map((x) => upd.find((u) => u.id === x.id) ?? x));
+        toast.success("Stopped paper trading");
+      })
+      .catch(() => toast.error("Failed to stop strategies"));
+  }
+
+  async function goLivePair(row: PairedStrategy, capital: number) {
+    try {
+      const half = Math.round(capital / 2);
+      const upd = await Promise.all([row.buy, row.sell].map((s) =>
+        api.updateStrategy(s.id, { auto_execute: true, is_active: true, paper_capital: half })));
+      setStrategies((p) => p.map((x) => upd.find((u) => u.id === x.id) ?? x));
+      setAllocatePairTarget(null);
+      toast.success(`Paper trading — ₹${capital.toLocaleString("en-IN")} allocated`);
+    } catch (e: any) {
+      toast.error(e.message ?? "Failed to start strategies");
     }
   }
 
@@ -487,6 +539,8 @@ export default function StrategiesPage() {
                   onToggle={togglePair}
                   onDelete={deletePair}
                   onImprove={setImprovementTarget}
+                  onExecute={() => togglePairExecute(row)}
+                  onBacktest={() => setPairBacktestTarget(row.buy)}
                 />
               ) : (
                 <SingleRow
@@ -512,6 +566,16 @@ export default function StrategiesPage() {
       )}
       {backtestTarget && (
         <BacktestModal strategy={backtestTarget} onClose={() => setBacktestTarget(null)} />
+      )}
+      {pairBacktestTarget && (
+        <BacktestModal strategy={pairBacktestTarget} pair onClose={() => setPairBacktestTarget(null)} />
+      )}
+      {allocatePairTarget && (
+        <AllocateModal
+          strategy={allocatePairTarget.buy}
+          onConfirm={(amount) => goLivePair(allocatePairTarget, amount)}
+          onClose={() => setAllocatePairTarget(null)}
+        />
       )}
       {allocateTarget && (
         <AllocateModal

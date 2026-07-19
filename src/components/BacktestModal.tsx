@@ -31,7 +31,9 @@ function EquityLine({ daily }: { daily: BacktestResult["daily"] }) {
   );
 }
 
-export function BacktestModal({ strategy, onClose }: { strategy: Strategy; onClose: () => void }) {
+// `pair` runs the bidirectional backtest (BUY+SELL legs together) via backtestPair,
+// keyed on the BUY strategy's id. Same result shape, so the rest of the modal is unchanged.
+export function BacktestModal({ strategy, pair = false, onClose }: { strategy: Strategy; pair?: boolean; onClose: () => void }) {
   const [days, setDays] = useState(90);
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,12 +43,12 @@ export function BacktestModal({ strategy, onClose }: { strategy: Strategy; onClo
     let alive = true;
     setLoading(true);
     setError(null);
-    api.backtest(strategy.id, days)
+    (pair ? api.backtestPair(strategy.id, days) : api.backtest(strategy.id, days))
       .then((r) => { if (alive) setResult(r); })
       .catch((e: any) => { if (alive) setError(e.message ?? "Backtest failed"); })
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
-  }, [strategy.id, days]);
+  }, [strategy.id, days, pair]);
 
   const up = (result?.total_return_pct ?? 0) >= 0;
 
