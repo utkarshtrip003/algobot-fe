@@ -145,29 +145,10 @@ const INDICATOR_DEFS: Record<string, {
   },
 };
 
-// Demo prompts — mirror the top profitable crypto strategies in the backend library.
-// Clicking one fills the AI box and generates it, so a fresh/demo account can spin up a
-// known-good strategy in one click. Stats are the library's live-backtest results.
-const DEMO_PROMPTS: Array<{ label: string; stat: string; prompt: string }> = [
-  {
-    label: "BTC mean reversion",
-    stat: "+20% BTC · 1mo",
-    prompt:
-      "Buy BTC-USD on the 15-minute chart when price touches the lower Bollinger Band, RSI is below 38, and volume is above average. Sell when price touches the upper Bollinger Band with RSI above 62.",
-  },
-  {
-    label: "SOL momentum",
-    stat: "+28% SOL · 1mo",
-    prompt:
-      "Buy SOL-USD on the 15-minute chart when MACD crosses above its signal line and RSI is between 45 and 65. Sell on the reverse MACD cross below the signal line.",
-  },
-  {
-    label: "ETH VWAP intraday",
-    stat: "+5% ETH · 59% WR",
-    prompt:
-      "Buy ETH-USD on the 15-minute chart when price crosses above VWAP and RSI is above 50. Sell when price crosses below VWAP and RSI is below 50.",
-  },
-];
+// Demo strategies come from the backend library — entries tagged with a `demo` block.
+// See engine/strategy_library.py. Clicking one imports the EXACT proven strategy
+// (deterministic, matches the backtest) rather than an AI approximation.
+type DemoPrompt = { id: string; label: string; stat: string; symbol: string };
 
 const TIMEFRAMES = ["1m","5m","15m","30m","1h","4h","1d"].map((v) => ({ value: v, label: v }));
 const LOGICS     = [{ value: "AND", label: "ALL conditions must match (AND)" }, { value: "OR", label: "ANY condition matches (OR)" }];
@@ -279,6 +260,7 @@ export default function StrategyBuilder() {
   const [showAddInd, setShowAddInd] = useState(false);
   const [aiText, setAiText] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+  const [demos, setDemos] = useState<DemoPrompt[]>([]);
   const [improving, setImproving] = useState(false);
   const [showBacktest, setShowBacktest] = useState(false);
 
@@ -320,6 +302,34 @@ export default function StrategyBuilder() {
       }).catch(() => toast.error("Failed to load strategy"));
     }
   }, [id]);
+
+  // Only entries the backend tagged with a `demo` block become prompt chips.
+  useEffect(() => {
+    api.libraryStrategies()
+      .then((lib) => setDemos(
+        lib.filter((s: any) => s.demo).map((s: any) => ({
+          id: s.id,
+          label: s.demo.label,
+          stat: s.demo.stat ?? "", // verified stat from the demo block, not the library claim
+          symbol: s.demo.symbol,
+        })),
+      ))
+      .catch(() => {}); // demos are optional — silent if the library is unreachable
+  }, []);
+
+  // Import the exact proven strategy pair, then jump to the list to see it.
+  async function importDemo(d: DemoPrompt) {
+    setAiLoading(true);
+    try {
+      const r = await api.importLibraryStrategy(d.id, d.symbol);
+      toast.success(`Added "${r.template}" for ${d.symbol}`);
+      router.push("/strategies");
+    } catch (e: any) {
+      toast.error(e.message ?? "Failed to import demo strategy");
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   async function generateFromAI(text?: string) {
     const prompt = (text ?? aiText).trim();
@@ -436,22 +446,25 @@ export default function StrategyBuilder() {
           value={aiText}
           onChange={(e) => setAiText(e.target.value)}
         />
-        {/* Demo prompts — one click fills the box and generates a known-good crypto strategy. */}
+        {/* Demo strategies — one click imports a proven, profitable crypto strategy exactly as backtested. */}
+        {demos.length > 0 && (
         <div className="flex flex-wrap gap-2 mt-3">
-          {DEMO_PROMPTS.map((d) => (
+          {demos.map((d) => (
             <button
-              key={d.label}
+              key={d.id}
               type="button"
-              onClick={() => generateFromAI(d.prompt)}
+              onClick={() => importDemo(d)}
               disabled={aiLoading}
+              title={`Import proven strategy for ${d.symbol}`}
               className="flex items-center gap-2 px-2.5 py-1 rounded-full border border-accent/30 bg-accent/5 text-xs text-gray-200 hover:bg-accent/10 disabled:opacity-50 transition-colors"
             >
               <Sparkles size={12} className="text-accent" />
               {d.label}
-              <span className="font-mono text-[10px] text-bull">{d.stat}</span>
+              {d.stat && <span className="font-mono text-[10px] text-bull">{d.stat}</span>}
             </button>
           ))}
         </div>
+        )}
         <div className="flex gap-2 mt-2">
           <Button
             onClick={() => generateFromAI()}
