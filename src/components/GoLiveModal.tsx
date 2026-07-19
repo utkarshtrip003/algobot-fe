@@ -27,13 +27,13 @@ export function GoLiveModal({
       .then((e) => {
         setElig(e);
         setBroker(e.connected_brokers[0] ?? "");
-        setAmount(String(Math.max(e.min_capital, 1000)));
+        setAmount(String(Math.max(e.min_capital, 100)));
       })
-      .catch(() => setElig({ eligible: false, blockers: ["Could not load eligibility."], connected_brokers: [], min_capital: 1000, backtest: null }));
+      .catch(() => setElig({ eligible: false, blockers: ["Could not load eligibility."], connected_brokers: [], min_capital: 100, backtest: null }));
   }, [strategy.id]);
 
   const parsed = Number(amount.replace(/[,\s]/g, ""));
-  const minCap = elig?.min_capital ?? 1000;
+  const minCap = elig?.min_capital ?? 100;
 
   // ponytail: temporary test bypass — drop the "unprofitable 30-day backtest" blocker so a
   // losing strategy can be taken live for end-to-end testing. Delete these two lines (and use
