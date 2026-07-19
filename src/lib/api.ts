@@ -87,6 +87,16 @@ export const api = {
   brokerBalances:   (broker: string) =>
     request<{ balances: Record<string, number> }>(`/brokers/${broker}/balances`),
 
+  // ── Go live (real money) ────────────────────────────────────────────────────
+  liveEligibility: (strategyId: string) =>
+    request<LiveEligibility>(`/live/eligibility/${strategyId}`),
+  goLive: (strategyId: string, body: { broker: string; capital: number; confirm: boolean }) =>
+    request<{ status: string; broker: string; capital: number; message: string }>(`/live/${strategyId}`, {
+      method: "POST", body: JSON.stringify(body),
+    }),
+  stopLive: (strategyId: string) =>
+    request<{ status: string; note: string }>(`/live/${strategyId}`, { method: "DELETE" }),
+
   // ── Zerodha ─────────────────────────────────────────────────────────────────
   zerodhaStatus:   () => request<ZerodhaStatus>("/zerodha/status"),
   zerodhaLoginUrl: () => request<{ url: string }>("/zerodha/login-url"),
@@ -296,13 +306,31 @@ export interface Strategy {
   timeframe: string;
   logic: "AND" | "OR";
   action: "BUY" | "SELL" | "BOTH";
-  auto_execute: boolean;
+  auto_execute: boolean;      // paper auto-trading
   auto_improve: boolean;   // nightly AI optimization until switched off
   qty: number | null;
   is_active: boolean;
   paper_capital: number | null;
+  live_execute: boolean;      // real-money auto-trading on a connected exchange
+  live_broker: string | null;
+  live_capital: number | null;
   created_at: string;
   strategy_indicators: StrategyIndicator[];
+}
+
+export interface LiveEligibility {
+  eligible: boolean;
+  blockers: string[];
+  connected_brokers: string[];
+  min_capital: number;
+  backtest: {
+    total_return_pct: number;
+    win_rate: number;
+    total_trades: number;
+    max_drawdown: number;
+    tds_rate_pct: number;
+    fee_rate_pct: number;
+  } | null;
 }
 
 export interface CreateStrategyBody {

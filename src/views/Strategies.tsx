@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ImprovementSidebar } from "@/components/ImprovementSidebar";
 import { BacktestModal } from "@/components/BacktestModal";
 import { AllocateModal } from "@/components/AllocateModal";
+import { GoLiveModal } from "@/components/GoLiveModal";
 import StrategyLibraryPage from "@/views/StrategyLibrary";
 import {
   Plus, Pencil, Trash2, GitBranch, Sparkles, ArrowLeftRight, Play, Square, BarChart2,
@@ -75,7 +76,7 @@ function groupStrategies(strategies: Strategy[]): StrategyRow[] {
 
 // Fixed-width actions column: fr tracks size to content minimums, so a content-heavy
 // cell (5 action buttons) would make row tracks diverge from the header's.
-const COL = "minmax(0,2.2fr) 1fr 0.8fr 1fr 1.2fr 236px";
+const COL = "minmax(0,2.2fr) 1fr 0.8fr 1fr 1.2fr 330px";
 
 function IconBtn({ title, onClick, children, tone = "default", href }: {
   title: string; onClick?: () => void; children: React.ReactNode;
@@ -148,11 +149,13 @@ function PairRow({ row, first, onToggle, onDelete, onImprove }: {
 }
 
 // ── Single row ────────────────────────────────────────────────────────────────
-function SingleRow({ strategy: s, first, onToggle, onDelete, onImprove, onExecute, onBacktest }: {
+function SingleRow({ strategy: s, first, onToggle, onDelete, onImprove, onExecute, onBacktest, onGoReal, onStopReal }: {
   strategy: Strategy; first: boolean;
   onToggle: () => void; onDelete: () => void; onImprove: () => void; onExecute: () => void; onBacktest: () => void;
+  onGoReal: () => void; onStopReal: () => void;
 }) {
-  const live = s.auto_execute;
+  const paper = s.auto_execute;
+  const real = s.live_execute;
   const isShort = s.action === "SELL";
 
   return (
@@ -174,13 +177,20 @@ function SingleRow({ strategy: s, first, onToggle, onDelete, onImprove, onExecut
         <div className="min-w-0">
           <div className="flex items-center gap-[7px]">
             <span className="text-[13.5px] font-semibold text-text-primary truncate">{s.name}</span>
-            {live && (
-              <span className="inline-flex items-center gap-1 text-[8.5px] font-bold rounded-pill flex-shrink-0"
+            {real ? (
+              <span title={`Real money on ${s.live_broker ?? "exchange"}`}
+                    className="inline-flex items-center gap-1 text-[8.5px] font-bold rounded-pill flex-shrink-0"
                     style={{ padding: "2px 6px", background: "var(--bull-soft)", color: "var(--bull)" }}>
                 <span className="w-[5px] h-[5px] rounded-full animate-ping-slow" style={{ background: "var(--bull)" }} />
-                LIVE
+                REAL
               </span>
-            )}
+            ) : paper ? (
+              <span title="Paper auto-trading (virtual money)"
+                    className="inline-flex items-center gap-1 text-[8.5px] font-bold rounded-pill flex-shrink-0"
+                    style={{ padding: "2px 6px", background: "var(--accent-soft)", color: "var(--accent)" }}>
+                PAPER
+              </span>
+            ) : null}
             {s.auto_improve && (
               <span title="Improving daily" className="flex-shrink-0">
                 <Sparkles size={11} style={{ color: "var(--accent)" }} />
@@ -211,16 +221,29 @@ function SingleRow({ strategy: s, first, onToggle, onDelete, onImprove, onExecut
       <div className="flex gap-1.5 justify-end items-center" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          title={live ? "Stop paper trading" : "Execute — start paper auto-trading"}
+          title={paper ? "Stop paper trading" : "Execute — start paper auto-trading"}
           onClick={onExecute}
           className={cn(
             "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm border text-[11.5px] font-semibold transition-colors",
-            live
+            paper
+              ? "border-bear-border bg-bear-soft text-bear hover:bg-bear-soft/70"
+              : "border-border-strong text-text-secondary hover:bg-surface-2",
+          )}
+        >
+          {paper ? <><Square size={11} /> Stop</> : <><Play size={11} /> Paper</>}
+        </button>
+        <button
+          type="button"
+          title={real ? "Stop real-money trading" : "Go live — trade real money on your exchange"}
+          onClick={real ? onStopReal : onGoReal}
+          className={cn(
+            "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sm border text-[11.5px] font-semibold transition-colors",
+            real
               ? "border-bear-border bg-bear-soft text-bear hover:bg-bear-soft/70"
               : "border-bull-border bg-bull-soft text-bull hover:bg-bull-soft/70",
           )}
         >
-          {live ? <><Square size={11} /> Stop</> : <><Play size={11} /> Execute</>}
+          {real ? <><Square size={11} /> Stop real</> : <><Zap size={11} /> Go real</>}
         </button>
         <div className="flex gap-1.5 opacity-50 group-hover:opacity-100 transition-opacity duration-[160ms]">
           <IconBtn title="Backtest" onClick={onBacktest}><BarChart2 size={13} /></IconBtn>
@@ -258,6 +281,7 @@ export default function StrategiesPage() {
   const [improvementTarget, setImprovementTarget] = useState<Strategy | null>(null);
   const [backtestTarget, setBacktestTarget] = useState<Strategy | null>(null);
   const [allocateTarget, setAllocateTarget] = useState<Strategy | null>(null);
+  const [goLiveTarget, setGoLiveTarget] = useState<Strategy | null>(null);
   const [view, setView] = useState<"mine" | "library">("mine");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -297,6 +321,17 @@ export default function StrategiesPage() {
       toast.success(`${s.name} is live — ₹${capital.toLocaleString("en-IN")} allocated`);
     } catch (e: any) {
       toast.error(e.message ?? "Failed to start strategy");
+    }
+  }
+
+  async function stopReal(s: Strategy) {
+    if (!confirm(`Stop real-money trading for ${s.name}? Any open position stays open on your exchange.`)) return;
+    try {
+      await api.stopLive(s.id);
+      setStrategies((p) => p.map((x) => x.id === s.id ? { ...x, live_execute: false } : x));
+      toast.success(`Stopped real trading for ${s.name}`);
+    } catch {
+      toast.error("Failed to stop real trading");
     }
   }
 
@@ -474,6 +509,8 @@ export default function StrategiesPage() {
                   onImprove={() => setImprovementTarget(row.strategy)}
                   onExecute={() => toggleExecute(row.strategy)}
                   onBacktest={() => setBacktestTarget(row.strategy)}
+                  onGoReal={() => setGoLiveTarget(row.strategy)}
+                  onStopReal={() => stopReal(row.strategy)}
                 />
               ),
             )}
@@ -492,6 +529,13 @@ export default function StrategiesPage() {
           strategy={allocateTarget}
           onConfirm={(amount) => goLive(allocateTarget, amount)}
           onClose={() => setAllocateTarget(null)}
+        />
+      )}
+      {goLiveTarget && (
+        <GoLiveModal
+          strategy={goLiveTarget}
+          onConfirm={() => { setGoLiveTarget(null); load(); }}
+          onClose={() => setGoLiveTarget(null)}
         />
       )}
     </div>
