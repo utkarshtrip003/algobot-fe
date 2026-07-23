@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
 import { ReactNode, useEffect } from "react";
+import { createPortal } from "react-dom";
 
 interface ModalProps {
   open: boolean;
@@ -17,9 +18,11 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  // Portal to <body> so `position: fixed` is measured against the viewport, not a transformed
+  // ancestor (e.g. the sidebar has a transform, which would otherwise trap the modal inside it).
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
       <div className={cn("relative bg-surface border border-border rounded-xl shadow-2xl w-full max-w-lg mx-4 p-6", className)}>
@@ -31,6 +34,7 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
