@@ -129,6 +129,20 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
           </div>
         )}
         {RESEARCH.map((n) => <NavItem key={n.to} {...n} />)}
+
+        {/* Feedback — a button (opens a modal), styled like a nav item. */}
+        <button
+          onClick={() => setFeedbackOpen(true)}
+          title={!expanded ? "Feedback" : undefined}
+          className={cn(
+            "relative flex items-center gap-[11px] h-[38px] w-full rounded-md transition-colors duration-[160ms] whitespace-nowrap",
+            expanded ? "px-[11px] justify-start" : "px-0 justify-center",
+            "text-text-secondary hover:bg-surface-2 hover:text-text-primary font-medium",
+          )}
+        >
+          <MessageSquarePlus size={17} className="flex-shrink-0" />
+          {expanded && <span className="text-[13.5px]">Feedback</span>}
+        </button>
       </nav>
 
       {/* Footer */}
@@ -190,19 +204,6 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
             <LogOut size={17} />
           </button>
         )}
-
-        {/* Feedback */}
-        <button
-          onClick={() => setFeedbackOpen(true)}
-          title="Feedback or suggestion"
-          className={cn(
-            "flex items-center gap-[11px] h-[30px] rounded-md text-text-muted hover:text-text-primary hover:bg-surface-2 transition-colors duration-[160ms]",
-            expanded ? "px-[7px] justify-start" : "justify-center",
-          )}
-        >
-          <MessageSquarePlus size={16} className="flex-shrink-0" />
-          {expanded && <span className="text-[12.5px]">Feedback</span>}
-        </button>
 
         {/* Collapse toggle */}
         <button
