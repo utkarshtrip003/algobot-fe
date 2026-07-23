@@ -60,7 +60,7 @@ export function SymbolSearch({
           value={query}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
-          placeholder={market === "crypto" ? "Search coins — BTC, ETH, DOGE…" : "Search NSE stocks — Reliance, TCS…"}
+          placeholder={market === "crypto" ? "Search coins — BTC, ETH, DOGE…" : "Search US stocks — Tesla, Apple, NVDA…"}
           className="w-full h-10 pl-9 pr-8 rounded-md bg-surface-2 border border-border text-[13.5px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/20"
         />
         {loading && open && (

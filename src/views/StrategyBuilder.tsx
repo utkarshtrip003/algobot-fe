@@ -153,7 +153,6 @@ type DemoPrompt = { id: string; label: string; stat: string; symbol: string };
 const TIMEFRAMES = ["1m","5m","15m","30m","1h","4h","1d"].map((v) => ({ value: v, label: v }));
 const LOGICS     = [{ value: "AND", label: "ALL conditions must match (AND)" }, { value: "OR", label: "ANY condition matches (OR)" }];
 const ACTIONS    = [{ value: "BUY", label: "BUY Signal" }, { value: "SELL", label: "SELL Signal" }, { value: "BOTH", label: "LONG/SHORT (flip)" }];
-const EXCHANGES  = ["NSE","BSE","NFO"].map((v) => ({ value: v, label: v }));
 
 // ── Add Indicator Modal ────────────────────────────────────────────────────────
 
@@ -494,15 +493,15 @@ export default function StrategyBuilder() {
         <Input label="Strategy Name" value={name} onChange={(e) => setName(e.target.value)} />
         {/* Market picker — decides which universe the symbol search covers. */}
         <div className="inline-flex gap-0.5 rounded-sm bg-surface-2 border border-border" style={{ padding: 3 }}>
-          {([["crypto", "Crypto"], ["stocks", "Stocks (NSE)"]] as const).map(([key, label]) => (
+          {([["crypto", "Crypto"], ["stocks", "Stocks (US)"]] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
               onClick={() => {
-                // Switching market invalidates the symbol — a crypto pair is meaningless on NSE.
+                // Switching market invalidates the symbol — a crypto pair is meaningless for a stock.
                 if (key === market) return;
-                setSymbol(key === "crypto" ? "BTC-USD" : "RELIANCE.NS");
-                setExchange(key === "crypto" ? "" : "NSE");
+                setSymbol(key === "crypto" ? "BTC-USD" : "AAPL");
+                setExchange(key === "crypto" ? "" : "US");
               }}
               className={cn(
                 "h-[26px] px-3 rounded-xs text-[12px] transition-colors",
@@ -516,17 +515,13 @@ export default function StrategyBuilder() {
           ))}
         </div>
 
-        <div className={cn("grid gap-3", market === "crypto" ? "grid-cols-1" : "grid-cols-2")}>
-          <SymbolSearch
-            value={symbol}
-            market={market}
-            onSelect={(sym, exch) => { setSymbol(sym); setExchange(exch ?? ""); }}
-          />
-          {/* No exchange for crypto — there isn't one. */}
-          {market === "stocks" && (
-            <Select label="Exchange" options={EXCHANGES} value={exchange} onChange={(e) => setExchange(e.target.value)} />
-          )}
-        </div>
+        {/* Exchange isn't user-picked — the symbol itself decides the market (yfinance keys off
+            the ticker/suffix), and the search fills it in. No connectors yet, so it's metadata. */}
+        <SymbolSearch
+          value={symbol}
+          market={market}
+          onSelect={(sym, exch) => { setSymbol(sym); setExchange(exch ?? ""); }}
+        />
         <div className="grid grid-cols-2 gap-3">
           <Select label="Timeframe" options={TIMEFRAMES} value={timeframe} onChange={(e) => setTimeframe(e.target.value)} />
           <Select label="Signal Type" options={ACTIONS} value={action} onChange={(e) => setAction(e.target.value as "BUY"|"SELL"|"BOTH")} />

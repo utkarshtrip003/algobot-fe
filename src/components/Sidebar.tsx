@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, CandlestickChart, GitBranch, Bell,
-  LogOut, PanelLeftClose, PanelLeftOpen, Newspaper, Sparkles, Plus, Link2,
+  LogOut, PanelLeftClose, PanelLeftOpen, Newspaper, Sparkles, Plus, Link2, MessageSquarePlus,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useAlertsStore } from "@/store/alerts";
 import { useSession } from "@/lib/useSession";
 import { Logo, Wordmark } from "@/components/Logo";
+import { FeedbackModal } from "@/components/FeedbackModal";
 import { cn } from "@/lib/utils";
 
 // ponytail: Arbitrage/External(Quiver+QuantConnect)/Paper Trading hidden for launch;
@@ -28,6 +29,7 @@ const RESEARCH = [
 
 export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean; onClose?: () => void } = {}) {
   const [expanded, setExpanded] = useState(true);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const pathname    = usePathname();
   const signOut     = useAuthStore((s) => s.signOut);
   const unread      = useAlertsStore((s) => s.unread);
@@ -189,6 +191,19 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
           </button>
         )}
 
+        {/* Feedback */}
+        <button
+          onClick={() => setFeedbackOpen(true)}
+          title="Feedback or suggestion"
+          className={cn(
+            "flex items-center gap-[11px] h-[30px] rounded-md text-text-muted hover:text-text-primary hover:bg-surface-2 transition-colors duration-[160ms]",
+            expanded ? "px-[7px] justify-start" : "justify-center",
+          )}
+        >
+          <MessageSquarePlus size={16} className="flex-shrink-0" />
+          {expanded && <span className="text-[12.5px]">Feedback</span>}
+        </button>
+
         {/* Collapse toggle */}
         <button
           onClick={() => setExpanded((e) => !e)}
@@ -205,6 +220,8 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
           {expanded && <span className="text-[12.5px]">Collapse</span>}
         </button>
       </div>
+
+      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </aside>
   );
 }

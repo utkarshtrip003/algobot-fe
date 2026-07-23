@@ -16,7 +16,7 @@ import {
   type ISeriesApi,
   createSeriesMarkers,
 } from "lightweight-charts";
-import { api, type CandleBar, type Quote, type PivotPoints, type Strategy } from "@/lib/api";
+import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type SymbolHit } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -91,6 +91,11 @@ export function isCrypto(symbol: string): boolean {
   return symbol.endsWith("-USD") || symbol.endsWith("-USDT");
 }
 
+// Indian symbols price in ₹; everything else (crypto, US stocks) in $.
+export function isINR(symbol: string): boolean {
+  return symbol.endsWith(".NS") || symbol.endsWith(".BO") || symbol.startsWith("^");
+}
+
 function symbolToYF(input: string): string {
   const upper = input.trim().toUpperCase();
   // Already a valid yfinance symbol
@@ -100,8 +105,8 @@ function symbolToYF(input: string): string {
   // Crypto shorthand: BTC → BTC-USD
   const cryptoMatch = CRYPTO_SYMBOLS.find(s => s.display === upper);
   if (cryptoMatch) return cryptoMatch.symbol;
-  // Fallback: treat as NSE symbol
-  return `${upper}.NS`;
+  // Fallback: a plain ticker is a US stock (yfinance serves US symbols with no suffix).
+  return upper;
 }
 
 function displayName(symbol: string): string {
@@ -191,6 +196,7 @@ export const TradingChart = forwardRef<
   const [quote,       setQuote]       = useState<Quote | null>(null);
   const [liveTs,      setLiveTs]      = useState<number>(0); // last quote fetch time
   const [showSymSug,  setShowSymSug]  = useState(false);
+  const [usHits,      setUsHits]      = useState<SymbolHit[]>([]); // live US stock search
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showCustom,  setShowCustom]  = useState(false);
   const [showStratMenu, setShowStratMenu] = useState(false);
@@ -640,9 +646,21 @@ export const TradingChart = forwardRef<
         s.symbol.toLowerCase().includes(q)
       ).slice(0, 10);
 
+  // Live US stock search (NYSE/NASDAQ) — the static lists only cover crypto + a few NSE names,
+  // so hit the same backend the strategy builder uses to find any US ticker as you type.
+  useEffect(() => {
+    const term = inputSym.trim();
+    if (term.length < 1) { setUsHits([]); return; }
+    const t = setTimeout(() => {
+      api.searchSymbols(term, "stocks").then(setUsHits).catch(() => setUsHits([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [inputSym]);
+
   // Group suggestions for display
   const cryptoSugs = suggestions.filter(s => s.group === "Crypto");
   const nseSugs    = suggestions.filter(s => s.group === "NSE");
+  const usSugs     = q.length === 0 ? [] : usHits;
 
   function applySymbol(yfSym: string, disp: string) {
     setSymbol(yfSym);
@@ -711,7 +729,7 @@ export const TradingChart = forwardRef<
             placeholder="Search symbol…"
             className="w-44 bg-surface border border-border rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-accent/40 font-mono font-semibold"
           />
-          {showSymSug && suggestions.length > 0 && (
+          {showSymSug && (suggestions.length > 0 || usSugs.length > 0) && (
             <div className="absolute top-full left-0 mt-1 w-80 bg-surface border border-border rounded-xl overflow-hidden z-30 max-h-80 overflow-y-auto" style={{ boxShadow: "0 4px 20px rgba(0,0,0,0.12)" }}>
               {cryptoSugs.length > 0 && (
                 <>
@@ -722,6 +740,20 @@ export const TradingChart = forwardRef<
                     <button key={s.symbol} onMouseDown={() => applySymbol(s.symbol, s.display)}
                       className="w-full text-left px-3 py-2 hover:bg-surface-2 transition-colors flex items-center gap-3">
                       <span className="font-mono text-sm font-bold text-accent w-16 shrink-0">{s.display}</span>
+                      <span className="text-xs text-text-secondary truncate">{s.name}</span>
+                    </button>
+                  ))}
+                </>
+              )}
+              {usSugs.length > 0 && (
+                <>
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-text-muted uppercase tracking-wider bg-surface-2/60 border-b border-border border-t border-border">
+                    US · NYSE/NASDAQ
+                  </div>
+                  {usSugs.map(s => (
+                    <button key={s.symbol} onMouseDown={() => applySymbol(s.symbol, s.symbol)}
+                      className="w-full text-left px-3 py-2 hover:bg-surface-2 transition-colors flex items-center gap-3">
+                      <span className="font-mono text-sm font-bold text-text-primary w-24 shrink-0">{s.symbol}</span>
                       <span className="text-xs text-text-secondary truncate">{s.name}</span>
                     </button>
                   ))}
@@ -784,7 +816,7 @@ export const TradingChart = forwardRef<
         {quote && (
           <div className="flex items-center gap-3">
             <span className="font-mono font-bold text-text-primary text-base">
-              {isCrypto(symbol) ? "$" : "₹"}{quote.price.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              {isINR(symbol) ? "₹" : "$"}{quote.price.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
             </span>
             <span className={cn("text-xs font-mono font-semibold", quote.change >= 0 ? "text-bull" : "text-bear")}>
               {quote.change >= 0 ? "+" : ""}{quote.change.toFixed(2)} ({quote.change_pct.toFixed(2)}%)

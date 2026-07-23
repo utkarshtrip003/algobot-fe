@@ -201,6 +201,10 @@ export const api = {
   backtestPair: (buyStrategyId: string, days = 30) =>
     request<BacktestResult>(`/backtest/pair/${buyStrategyId}?days=${days}`),
 
+  // ── Feedback ────────────────────────────────────────────────────────────────
+  submitFeedback: (message: string) =>
+    request<{ ok: boolean }>("/feedback", { method: "POST", body: JSON.stringify({ message }) }),
+
   // ── Strategy Library ────────────────────────────────────────────────────────
   libraryStrategies: () =>
     request<any[]>("/strategy-library"),
