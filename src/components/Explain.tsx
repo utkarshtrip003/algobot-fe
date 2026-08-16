@@ -95,23 +95,28 @@ export function SignalBias({
   className?: string;
 }) {
   const m = signalMeaning(condition);
-  const [open, setOpen] = useState(false);
+  // Hover and click are tracked separately on purpose. Sharing one flag meant a click
+  // focused the button first (opening it), then the click handler toggled it shut — so
+  // tapping never opened the tooltip at all, which is every touch user.
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = hovered || pinned;
   const wrapRef = useRef<HTMLSpanElement | null>(null);
   const id = useId();
 
   useEffect(() => {
-    if (!open) return;
+    if (!pinned) return;
     const onDown = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!wrapRef.current?.contains(e.target as Node)) setPinned(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPinned(false); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [pinned]);
 
   if (!m) return <>{label ?? null}</>;
 
@@ -125,15 +130,13 @@ export function SignalBias({
     <span
       ref={wrapRef}
       className={cn("relative inline-block", className)}
-      // Hover for mouse users, click/focus for touch and keyboard.
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      // Hover previews for mouse users; click pins it open for touch and keyboard.
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        onClick={() => setPinned((v) => !v)}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-label={BIAS_LABEL[m.bias]}

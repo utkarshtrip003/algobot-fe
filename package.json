@@ -12,7 +12,9 @@
     "test:e2e:ui": "playwright test --project=ui",
     "test:e2e:api": "playwright test --project=api",
     "test:e2e:headed": "playwright test --project=ui --headed",
-    "test:explain": "tsx src/lib/explain.test.ts"
+    "test:explain": "tsx src/lib/explain.test.ts",
+    "test:ct": "playwright test -c playwright-ct.config.ts",
+    "test:all": "npm run test:explain && npm run test:ct && npm run test:e2e"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.17",
@@ -36,15 +38,18 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@playwright/experimental-ct-react": "^1.61.1",
     "@playwright/test": "^1.61.1",
     "@types/node": "^22.9.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.5.0",
     "eslint": "^8.57.1",
     "eslint-config-next": "^14.2.15",
     "postcss": "^8.5.15",
     "tailwindcss": "^3.4.19",
-    "typescript": "~5.6.2"
+    "typescript": "~5.6.2",
+    "vite": "^6.4.3"
   }
 }
