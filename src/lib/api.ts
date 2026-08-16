@@ -114,6 +114,12 @@ export const api = {
       method: "POST", body: JSON.stringify(body),
     }),
 
+  // Costs an Anthropic call, so only ever fire this from an explicit user action.
+  aiLevels: (p: { symbol: string; timeframe: string }) =>
+    request<AiLevels>(
+      `/market-data/ai-levels?symbol=${encodeURIComponent(p.symbol)}&timeframe=${p.timeframe}`
+    ),
+
   pivotPoints: (p: { symbol: string; timeframe: string }) =>
     request<PivotPoints>(`/market-data/pivot-points?symbol=${encodeURIComponent(p.symbol)}&timeframe=${p.timeframe}`),
 
@@ -197,7 +203,7 @@ export const api = {
   backtest: (strategyId: string, days = 90) =>
     request<BacktestResult>(`/backtest/${strategyId}?days=${days}`),
   strategySignals: (strategyId: string) =>
-    request<{ signals: Array<{ time: number; action: "BUY" | "SELL" }> }>(`/backtest/${strategyId}/signals`),
+    request<{ signals: StrategySignal[] }>(`/backtest/${strategyId}/signals`),
   backtestPair: (buyStrategyId: string, days = 30) =>
     request<BacktestResult>(`/backtest/pair/${buyStrategyId}?days=${days}`),
 
@@ -276,7 +282,7 @@ export interface StrategyIndicator {
   id: string;
   strategy_id: string;
   indicator_type: string;
-  params: Record<string, number>;
+  params: IndicatorParams;
   condition: string;
   threshold: number | null;
 }
@@ -349,9 +355,21 @@ export interface CreateStrategyBody {
   indicators?: IndicatorBody[];
 }
 
+/** A signal marker on the chart, plus the rules that were true on that bar — `reasons` is
+ *  what the chart tooltip explains. Older backends omit it, so treat it as optional. */
+export interface StrategySignal {
+  time: number;
+  action: "BUY" | "SELL";
+  reasons?: Array<{ indicator_type: string; condition: string; threshold?: number | null }>;
+}
+
+export type IndicatorParams = Record<string, number | number[]>;
+
 export interface IndicatorBody {
   indicator_type: string;
-  params: Record<string, number>;
+  /** Mostly scalar knobs (period, multiplier). AI_SR also carries frozen level lists
+   *  (support/resistance) so the filter evaluates against fixed prices, not a model call. */
+  params: IndicatorParams;
   condition: string;
   threshold?: number | null;
 }
@@ -393,6 +411,17 @@ export interface SRLevels {
   signals:       Array<{ time: number; action: "BUY" | "SELL"; level: number }>;
   current_price: number;
   atr:           number;
+}
+
+/** Claude-picked S/R. Plain numbers — freeze them onto a strategy (indicator AI_SR)
+ *  and the filter stays deterministic. */
+export interface AiLevels {
+  support:       number[];
+  resistance:    number[];
+  note:          string;
+  current_price: number;
+  timeframe:     string;
+  symbol:        string;
 }
 
 export interface PaperSummary {

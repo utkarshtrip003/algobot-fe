@@ -16,9 +16,11 @@ import {
   type ISeriesApi,
   createSeriesMarkers,
 } from "lightweight-charts";
-import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type SymbolHit } from "@/lib/api";
+import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type SymbolHit, type IndicatorParams, type StrategySignal } from "@/lib/api";
+import { signalMeaning, explainCondition, BIAS_LABEL } from "@/lib/explain";
 import { Button } from "@/components/ui/Button";
-import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch } from "lucide-react";
+import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CustomFormulaPanel } from "./CustomFormulaPanel";
 
@@ -147,6 +149,7 @@ const IND_DEFS: Record<string, {
   SR:    { label:"Support & Resistance", category:"S/R", oscillator:false,
     params:[{key:"lookback",label:"Lookback",default:5},{key:"levels",label:"Levels",default:3}]
   },
+  AI_SR: { label:"AI Support & Resistance", category:"S/R", oscillator:false, params:[] },
   PIVOT: { label:"Pivot Points",        category:"S/R", oscillator:false, params:[] },
   // Trend overlay
   SUPERTREND: { label:"Supertrend", category:"Trend", oscillator:false,
@@ -206,6 +209,19 @@ export const TradingChart = forwardRef<
   const markersApiRef = useRef<ReturnType<typeof createSeriesMarkers> | null>(null);
   const [activeInds,  setActiveInds]  = useState<ActiveIndicator[]>([]);
   const [nextPane,    setNextPane]    = useState(1);
+  // AI-picked levels: the note Claude returned, and the levels themselves so they can be
+  // frozen onto a strategy. Tagged with the timeframe they were picked on.
+  // Signal markers keyed by bar time, so a crosshair hover can find the one under the cursor.
+  const signalsByTimeRef = useRef<Map<number, StrategySignal> | null>(null);
+  const [hoveredSignal, setHoveredSignal] = useState<
+    { sig: StrategySignal; x: number; y: number } | null
+  >(null);
+
+  const [aiNote,      setAiNote]      = useState("");
+  const [aiBusy,      setAiBusy]      = useState(false);
+  const [aiLevels,    setAiLevels]    = useState<
+    { support: number[]; resistance: number[]; timeframe: string } | null
+  >(null);
 
   // ── Init chart ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -233,6 +249,17 @@ export const TradingChart = forwardRef<
       chart.resize(width, height);
     });
     ro.observe(containerRef.current);
+
+    // Hovering a bar that carries a signal explains what the signal means. Reads from a ref
+    // rather than state so this subscription is set up once and never needs re-binding.
+    chart.subscribeCrosshairMove((param) => {
+      const map = signalsByTimeRef.current;
+      const t = param.time as number | undefined;
+      if (!map || t == null || !param.point) { setHoveredSignal(null); return; }
+      const sig = map.get(t);
+      setHoveredSignal(sig ? { sig, x: param.point.x, y: param.point.y } : null);
+    });
+
     return () => { ro.disconnect(); chart.remove(); };
   }, []);
 
@@ -309,8 +336,13 @@ export const TradingChart = forwardRef<
 
   // ── Apply a saved strategy's indicators to the chart ────────────────────────
   // Maps strategy indicator rows to the chart's built-in indicator types.
-  function mapStrategyInd(ind: { indicator_type: string; params: Record<string, number> | null }) {
-    const p = ind.params ?? {};
+  // AI_SR is deliberately absent below: its levels are frozen on the strategy, and calling
+  // addIndicator("AI_SR") would re-pick fresh ones — drawing levels the strategy isn't using.
+  function mapStrategyInd(ind: { indicator_type: string; params: IndicatorParams | null }) {
+    const raw = ind.params ?? {};
+    // Params can now hold level arrays (AI_SR); every overlay below wants scalars.
+    const p: Record<string, number | undefined> = {};
+    for (const [k, v] of Object.entries(raw)) if (typeof v === "number") p[k] = v;
     switch (ind.indicator_type) {
       case "EMA": case "SMA": case "RSI": case "ATR": case "ADX": case "CCI":
         return [{ type: ind.indicator_type, params: { period: p.period ?? 14 } }];
@@ -335,11 +367,15 @@ export const TradingChart = forwardRef<
         : { time: sig.time as any, position: "aboveBar" as const, color: "#ef4444", shape: "arrowDown" as const, text: "S" });
       if (markersApiRef.current) markersApiRef.current.setMarkers(markers);
       else markersApiRef.current = createSeriesMarkers(candleRef.current, markers);
+      // Keep the signals themselves so hovering a marker can explain what it means.
+      signalsByTimeRef.current = new Map(signals.map(s => [s.time, s]));
     } catch { /* markers are best-effort */ }
   }
 
   function clearAppliedStrategy() {
     markersApiRef.current?.setMarkers([]);
+    signalsByTimeRef.current = null;
+    setHoveredSignal(null);
     setAppliedStrategy(null);
   }
 
@@ -498,6 +534,28 @@ export const TradingChart = forwardRef<
           setActiveInds(prev => [...prev, { id, type, params, color, series: [], pane: 0, priceLines }]);
         }
 
+      } else if (type === "AI_SR") {
+        // Claude picks the levels a trader would actually draw. One call per click — never
+        // on chart load or the 60s refresh, since each call costs tokens.
+        const ai = await api.aiLevels({ symbol, timeframe });
+        if (candleRef.current) {
+          const priceLines: any[] = [];
+          const draw = (lvl: number, color: string, prefix: string) =>
+            priceLines.push((candleRef.current as any).createPriceLine({
+              price: lvl, color, lineWidth: 2,
+              lineStyle: 0, axisLabelVisible: true,
+              title: `${prefix} ${lvl.toLocaleString("en-IN")}`,
+            }));
+          // Solid + thicker than the algorithmic SR dashes so the two are tellable apart
+          // when both are on the chart.
+          for (const lvl of ai.support)    draw(lvl, "#089981", "AI S");
+          for (const lvl of ai.resistance) draw(lvl, "#ef4444", "AI R");
+
+          setAiNote(ai.note || "");
+          setAiLevels({ support: ai.support, resistance: ai.resistance, timeframe });
+          setActiveInds(prev => [...prev, { id, type, params, color, series: [], pane: 0, priceLines }]);
+        }
+
       } else if (type === "SUPERTREND") {
         const { period = 10, multiplier = 3 } = params;
         const [buyData, sellData] = await Promise.all([
@@ -575,7 +633,7 @@ export const TradingChart = forwardRef<
         seriesList.push(s);
       }
 
-      if (type === "SR" || type === "PIVOT") {
+      if (type === "SR" || type === "PIVOT" || type === "AI_SR") {
         // already registered above inside their own block
       } else if (type !== "ORB") {
         setActiveInds(prev => [...prev, { id, type, params, color, series: seriesList, pane }]);
@@ -583,8 +641,10 @@ export const TradingChart = forwardRef<
       } else {
         setActiveInds(prev => [...prev, { id, type, params, color, series: seriesList, pane: 0 }]);
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error("Failed to add indicator:", e);
+      // The user clicked a button and paid a round trip — say so instead of doing nothing.
+      toast.error(e?.message || `Could not add ${IND_DEFS[type]?.label ?? type}`);
     }
     setShowAddMenu(false);
   }
@@ -692,6 +752,20 @@ export const TradingChart = forwardRef<
   _latestActiveInds.current      = activeInds;
   _latestApplySymbol.current     = applySymbol;
 
+  // Levels are only valid for the symbol+timeframe they were picked on, and the rest of the
+  // chart does NOT refetch overlays on a timeframe switch (see loadCandles' effect) — so an
+  // AI_SR overlay left alone would keep drawing 5m levels on a 1h chart. Drop it instead of
+  // silently re-picking, since a re-pick costs a Claude call the user didn't ask for.
+  const firstLevelSync = useRef(true);
+  useEffect(() => {
+    if (firstLevelSync.current) { firstLevelSync.current = false; return; }
+    const stale = _latestActiveInds.current.filter(i => i.type === "AI_SR");
+    if (!stale.length) return;
+    stale.forEach(ind => _latestRemoveIndicator.current(ind.id));
+    setAiLevels(null);
+    setAiNote("");
+  }, [symbol, timeframe]);
+
   useImperativeHandle(ref, () => ({
     setSymbol: (yfSym, disp) => _latestApplySymbol.current(yfSym, disp),
     addIndicator: (type, params) => _latestAddIndicator.current(type, params),
@@ -788,6 +862,28 @@ export const TradingChart = forwardRef<
             >{tf}</button>
           ))}
         </div>
+
+        {/* AI S/R — explicit click only, never automatic (each click costs a Claude call) */}
+        <Button
+          variant={aiLevels ? "primary" : "ghost"}
+          size="sm"
+          disabled={aiBusy}
+          title={aiLevels ? "Hide AI support & resistance" : "Let AI pick support & resistance"}
+          onClick={() => {
+            const existing = activeInds.find(i => i.type === "AI_SR");
+            if (existing) {
+              removeIndicator(existing.id);
+              setAiLevels(null);
+              setAiNote("");
+              return;
+            }
+            setAiBusy(true);
+            addIndicator("AI_SR", {}).finally(() => setAiBusy(false));
+          }}
+        >
+          <Sparkles size={13} className={aiBusy ? "animate-pulse" : ""} />
+          <span className="ml-1 text-xs font-semibold">AI S/R</span>
+        </Button>
 
         {/* Applied strategy chip */}
         {appliedStrategy && (
@@ -939,6 +1035,17 @@ export const TradingChart = forwardRef<
         </div>
       </div>
 
+      {/* ── AI S/R rationale ─── */}
+      {aiLevels && aiNote && (
+        <div className="flex items-start gap-2 px-4 py-2 border-b border-border bg-accent-soft/40">
+          <Sparkles size={13} className="text-accent shrink-0 mt-0.5" />
+          <p className="text-xs text-text-secondary leading-relaxed">
+            <span className="font-semibold text-text-primary">AI levels ({aiLevels.timeframe}):</span>{" "}
+            {aiNote}
+          </p>
+        </div>
+      )}
+
       {/* ── Active indicators ─── */}
       {activeInds.length > 0 && (
         <div className="flex items-center gap-2 px-4 py-1.5 border-b border-border flex-wrap bg-surface/50">
@@ -1010,8 +1117,87 @@ export const TradingChart = forwardRef<
           </div>
         )}
         <div ref={containerRef} className="w-full h-full" />
+
+        {/* Textbook reading of the signal under the cursor. Follows the crosshair, and is
+            pointer-events-none so it can never swallow a chart drag. */}
+        {hoveredSignal && <SignalTooltip {...hoveredSignal} />}
       </div>
 
     </div>
   );
 });
+
+/** What a marker means, in textbook terms, anchored near the hovered bar. */
+function SignalTooltip({ sig, x, y }: { sig: StrategySignal; x: number; y: number }) {
+  const buy = sig.action === "BUY";
+  const reasons = sig.reasons ?? [];
+  const when = new Date(sig.time * 1000).toLocaleString("en-IN", {
+    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+  });
+
+  // Flip to the other side of the cursor near the right edge so it stays on screen.
+  const flip = typeof window !== "undefined" && x > window.innerWidth - 340;
+
+  return (
+    <div
+      className="absolute z-30 pointer-events-none w-[290px] rounded-lg border border-border bg-surface p-3 shadow-xl"
+      style={{
+        left: flip ? undefined : x + 14,
+        right: flip ? 14 : undefined,
+        top: Math.max(8, y - 12),
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className="inline-flex items-center gap-1 rounded-pill border px-1.5 py-px text-[10px] font-bold"
+          style={{
+            color:      buy ? "var(--bull)"        : "var(--bear)",
+            background: buy ? "var(--bull-soft)"   : "var(--bear-soft)",
+            borderColor:buy ? "var(--bull-border)" : "var(--bear-border)",
+          }}
+        >
+          {buy ? "↑ BUY" : "↓ SELL"}
+        </span>
+        <span className="text-[11px] text-text-muted">{when}</span>
+      </div>
+
+      {reasons.length === 0 ? (
+        <p className="text-[11.5px] text-text-muted leading-relaxed mt-2">
+          The strategy&apos;s entry rules all lined up on this bar.
+        </p>
+      ) : (
+        <div className="mt-2 flex flex-col gap-2">
+          <div className="text-[10.5px] font-semibold uppercase tracking-wide text-text-muted">
+            Why it fired
+          </div>
+          {reasons.map((r, i) => {
+            const m = signalMeaning(r.condition);
+            return (
+              <div key={i} className="border-t border-border-faint pt-1.5 first:border-t-0 first:pt-0">
+                <div className="text-[11.5px] font-semibold text-text-primary">
+                  {explainCondition(r)}
+                </div>
+                {m && (
+                  <>
+                    <div
+                      className="text-[10.5px] font-bold mt-0.5"
+                      style={{
+                        color: m.bias === "up" ? "var(--bull)" : m.bias === "down" ? "var(--bear)" : "var(--text-secondary)",
+                      }}
+                    >
+                      {BIAS_LABEL[m.bias]}
+                    </div>
+                    <div className="text-[11px] text-text-secondary leading-relaxed mt-0.5">{m.textbook}</div>
+                    <div className="text-[10.5px] text-text-muted leading-relaxed mt-1">
+                      <span className="font-semibold">But: </span>{m.caveat}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

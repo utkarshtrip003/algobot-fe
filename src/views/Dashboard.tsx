@@ -2,11 +2,13 @@
 import { useEffect, useState } from "react";
 import { api, type Strategy } from "@/lib/api";
 import { usePortfolio } from "@/store/portfolio";
-import { Button } from "@/components/ui/Button";
 import {
-  TrendingUp, TrendingDown, GitBranch, Percent, Wallet, Sparkles, Briefcase, Activity,
+  TrendingUp, TrendingDown, GitBranch, Percent, Wallet, Briefcase, Activity,
 } from "lucide-react";
 import Link from "next/link";
+import { FirstRun } from "@/components/FirstRun";
+import { GettingStarted } from "@/components/GettingStarted";
+import { Explain } from "@/components/Explain";
 
 const inr    = (v: number) => `₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 const signed = (v: number) => `${v >= 0 ? "+" : "-"}${inr(v)}`;
@@ -38,7 +40,7 @@ function PanelHead({ title, action }: { title: string; action?: React.ReactNode 
 }
 
 function Kpi({ label, value, sub, icon: Icon, color }: {
-  label: string; value: string; sub?: string; icon: any; color?: string;
+  label: string; value: string; sub?: React.ReactNode; icon: any; color?: string;
 }) {
   return (
     <div
@@ -91,8 +93,24 @@ export default function Dashboard() {
 
   const eq = paths(equityPts, 720, 130);
 
+  // A brand-new account has nothing to plot: the normal dashboard would render zeros in every
+  // tile and bury the only useful action below the fold. Show the welcome instead until they
+  // actually have something. `loading` guards against flashing it during the first fetch.
+  const isNewUser = !loading && strategies.length === 0 && !hasActivity;
+  if (isNewUser) {
+    return <FirstRun onChanged={() => api.listStrategies().then(setStrategies).catch(() => {})} />;
+  }
+
   return (
     <div className="flex flex-col gap-4 p-4 sm:p-6" style={{ background: "var(--bg-base)" }}>
+      {/* Above the hero on purpose: someone still finding their way needs the next step
+          before the numbers. It removes itself once every step is genuinely done. */}
+      <GettingStarted
+        strategies={strategies}
+        closedTrades={s?.closed_trades ?? 0}
+        openPositions={s?.open_positions ?? 0}
+      />
+
       {/* Hero: portfolio value + capital allocation */}
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Panel className="relative overflow-hidden" >
@@ -195,10 +213,11 @@ export default function Dashboard() {
 
       {/* KPI strip */}
       <div className="grid gap-4 grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Wallet" icon={Wallet} value={loading ? "—" : inr(wallet)} sub="total paper money" color="var(--accent)" />
+        <Kpi label="Wallet" icon={Wallet} value={loading ? "—" : inr(wallet)}
+             sub={<Explain k="paper_trading">practice money — not real</Explain>} color="var(--accent)" />
         <Kpi label="Available" icon={Briefcase} value={loading ? "—" : inr(available)} sub="free to allocate" />
         <Kpi label="Win rate" icon={Percent} value={loading ? "—" : `${s?.win_rate?.toFixed(0) ?? 0}%`}
-             sub={`${s?.closed_trades ?? 0} closed trades`} />
+             sub={<Explain k="win_rate">{`${s?.closed_trades ?? 0} closed trades`}</Explain>} />
         <Kpi label="Strategies" icon={GitBranch} value={loading ? "—" : String(activeCount)}
              sub={`${strategies.length} total · ${liveCount} live`} />
       </div>
@@ -352,23 +371,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* First-run nudge */}
-      {!loading && !hasActivity && strategies.length === 0 && (
-        <Panel>
-          <div className="flex items-center gap-3.5" style={{ padding: 18 }}>
-            <div className="w-9 h-9 rounded-md bg-accent-soft text-accent flex items-center justify-center flex-shrink-0">
-              <Sparkles size={17} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[14px] font-semibold text-text-primary">Build your first strategy</div>
-              <div className="text-[12.5px] text-text-muted mt-0.5">
-                Describe a trading idea in plain English — Claude builds &amp; backtests it in seconds.
-              </div>
-            </div>
-            <Link href="/onboarding"><Button size="sm"><Sparkles size={14} /> Create</Button></Link>
-          </div>
-        </Panel>
-      )}
     </div>
   );
 }

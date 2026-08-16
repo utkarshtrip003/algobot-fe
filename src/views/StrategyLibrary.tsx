@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { BookOpen, TrendingUp, BarChart2, Repeat2, Zap, Loader2, CheckCircle2, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
+import { TermChips, SignalBias } from "@/components/Explain";
+import { describeStrategy, paceFromTrades, riskFromDrawdown, termsUsed, RISK_TONE } from "@/lib/explain";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -78,6 +80,11 @@ function StrategyCard({ s, onImported }: { s: LibraryStrategy; onImported: () =>
   const catCls = CATEGORY_COLOR[s.category] ?? "bg-surface-2 border-border text-text-secondary";
   const bt = s.backtest;
 
+  // Beginner framing, all derived — no per-strategy copy to keep in sync with the backend.
+  const plain = describeStrategy(s.buy?.indicators, s.buy?.logic, "BUY");
+  const risk  = riskFromDrawdown(bt?.max_drawdown);
+  const pace  = paceFromTrades(bt?.trades, s.timeframe);
+
   async function doImport() {
     setImporting(true);
     try {
@@ -113,8 +120,23 @@ function StrategyCard({ s, onImported }: { s: LibraryStrategy; onImported: () =>
             <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-surface-2 border border-border text-text-secondary">
               {s.timeframe}
             </span>
+            {/* Risk and pace, derived from the stats already stored on the entry, so a
+                beginner can compare cards without decoding drawdown numbers. */}
+            {risk && <Badge variant={RISK_TONE[risk.level]} size="sm" title={risk.note}>{risk.level}</Badge>}
+            {pace && <Badge variant="neutral" size="sm" title={pace.note}>{pace.level}</Badge>}
           </div>
-          <p className="text-[12.5px] text-text-muted leading-relaxed">{s.description}</p>
+
+          {/* Plain English first, the library's technical description underneath. */}
+          <p className="text-[12.5px] text-text-primary leading-relaxed">{plain}</p>
+          <p className="text-[11.5px] text-text-muted leading-relaxed mt-1">{s.description}</p>
+
+          {(risk || pace) && (
+            <p className="text-[11px] text-text-muted mt-1.5">
+              {[risk?.note, pace?.note].filter(Boolean).join(" ")}
+            </p>
+          )}
+
+          <TermChips terms={termsUsed(s.buy?.indicators)} className="mt-2" />
         </div>
 
         <div className="flex-shrink-0 mt-1">
@@ -162,9 +184,13 @@ function StrategyCard({ s, onImported }: { s: LibraryStrategy; onImported: () =>
                     {side.toUpperCase()} · {cfg.logic}
                   </div>
                   {cfg.indicators.map((ind: any, i: number) => (
-                    <div key={i} className="text-[11.5px] text-text-secondary font-mono mb-1">
-                      {ind.indicator_type}
-                      {ind.threshold != null ? ` ${ind.condition} ${ind.threshold}` : ` · ${ind.condition}`}
+                    <div key={i} className="flex items-start gap-1.5 mb-1.5">
+                      {/* Arrow shows the textbook direction; hover or tap it for why. */}
+                      <SignalBias condition={ind.condition} className="mt-px flex-shrink-0" />
+                      <span className="text-[11.5px] text-text-secondary font-mono leading-snug">
+                        {ind.indicator_type}
+                        {ind.threshold != null ? ` ${ind.condition} ${ind.threshold}` : ` · ${ind.condition}`}
+                      </span>
                     </div>
                   ))}
                 </div>

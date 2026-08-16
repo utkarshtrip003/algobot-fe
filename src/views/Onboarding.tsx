@@ -5,6 +5,8 @@ import { api, type Strategy, type BacktestResult } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { toast } from "sonner";
 import { Bitcoin, LineChart, Sparkles, ArrowLeft, ArrowRight, Play, Pencil, RefreshCw } from "lucide-react";
+import { Explain, TermChips, SignalBias } from "@/components/Explain";
+import { describeStrategy, termsUsed } from "@/lib/explain";
 
 type Market = "crypto" | "stocks";
 type Step = "market" | "goal" | "loading" | "result";
@@ -199,18 +201,38 @@ export default function Onboarding() {
                 {good ? "+" : ""}{ret.toFixed(1)}%
               </div>
               <div className="flex justify-center gap-6 mt-4 text-center">
-                <div><div className="text-[15px] font-semibold text-text-primary">{result.win_rate?.toFixed(0)}%</div><div className="text-[10.5px] text-text-muted">win rate</div></div>
-                <div><div className="text-[15px] font-semibold text-text-primary">{result.max_drawdown_pct?.toFixed(0)}%</div><div className="text-[10.5px] text-text-muted">max drawdown</div></div>
-                <div><div className="text-[15px] font-semibold text-text-primary">{result.total_trades}</div><div className="text-[10.5px] text-text-muted">trades</div></div>
+                <div>
+                  <div className="text-[15px] font-semibold text-text-primary">{result.win_rate?.toFixed(0)}%</div>
+                  <div className="text-[10.5px] text-text-muted"><Explain k="win_rate">win rate</Explain></div>
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold text-text-primary">{result.max_drawdown_pct?.toFixed(0)}%</div>
+                  <div className="text-[10.5px] text-text-muted"><Explain k="max_drawdown">max drawdown</Explain></div>
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold text-text-primary">{result.total_trades}</div>
+                  <div className="text-[10.5px] text-text-muted">trades</div>
+                </div>
               </div>
               <div className="mt-3"><Sparkline result={result} /></div>
             </div>
 
-            {/* indicators in plain terms */}
-            <div className="mt-4 flex flex-wrap gap-1.5">
+            {/* What it actually does, in words — this is the first strategy most users ever
+                see, and "RSI crosses_below 30" means nothing to them. Raw rules stay below. */}
+            <div className="mt-4 rounded-md bg-surface-2 border border-border p-3">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wide text-text-muted">In plain English</div>
+              <p className="text-[13px] text-text-primary leading-relaxed mt-1">
+                {describeStrategy(strategy.strategy_indicators, (strategy as any).logic, (strategy as any).action)}
+              </p>
+              <TermChips terms={termsUsed(strategy.strategy_indicators)} className="mt-2.5" />
+            </div>
+
+            {/* Each rule with its textbook reading — hover or tap the arrow for why. */}
+            <div className="mt-2.5 flex flex-wrap gap-1.5 items-center">
               {(strategy.strategy_indicators ?? []).map((i, idx) => (
-                <span key={idx} className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface-2 border border-border text-text-secondary">
+                <span key={idx} className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded bg-surface-2 border border-border text-text-secondary">
                   {i.indicator_type} {i.condition}{i.threshold != null ? ` ${i.threshold}` : ""}
+                  <SignalBias condition={i.condition} />
                 </span>
               ))}
             </div>

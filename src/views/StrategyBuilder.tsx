@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { api, type Strategy, type IndicatorBody } from "@/lib/api";
+import { api, type Strategy, type IndicatorBody, type AiLevels } from "@/lib/api";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -143,6 +143,21 @@ const INDICATOR_DEFS: Record<string, {
       { value: "below",         label: "CCI is below threshold",      needsThreshold: true },
     ],
   },
+  AI_SR: {
+    label: "AI Support & Resistance",
+    // No numeric knobs — the levels themselves are fetched once and frozen onto the
+    // strategy (see the AI levels panel in AddIndicatorModal).
+    params: [
+      { key: "atr_mult",   label: "Touch tolerance (×ATR)", default: 0.5 },
+      { key: "atr_period", label: "ATR period",             default: 14  },
+    ],
+    conditions: [
+      { value: "bounce_support",     label: "Bounces off support",     needsThreshold: false },
+      { value: "reject_resistance",  label: "Rejects at resistance",   needsThreshold: false },
+      { value: "breaks_resistance",  label: "Breaks above resistance", needsThreshold: false },
+      { value: "breaks_support",     label: "Breaks below support",    needsThreshold: false },
+    ],
+  },
 };
 
 // Demo strategies come from the backend library — entries tagged with a `demo` block.
@@ -167,15 +182,23 @@ function AddIndicatorModal({
   open,
   onClose,
   onAdd,
+  symbol,
+  timeframe,
 }: {
   open: boolean;
   onClose: () => void;
   onAdd: (ind: IndicatorBody) => void;
+  symbol: string;
+  timeframe: string;
 }) {
   const [type, setType]       = useState("RSI");
   const [params, setParams]   = useState<Record<string, number>>({});
   const [condition, setCond]  = useState("");
   const [threshold, setThresh]= useState<number>(30);
+  // AI_SR only: levels fetched once here and frozen into params on add, so the strategy
+  // evaluates against fixed prices and backtests reproducibly.
+  const [ai, setAi]           = useState<AiLevels | null>(null);
+  const [aiBusy, setAiBusy]   = useState(false);
 
   const def = INDICATOR_DEFS[type];
 
@@ -185,14 +208,33 @@ function AddIndicatorModal({
     def.params.forEach((p) => (defaults[p.key] = p.default));
     setParams(defaults);
     setCond(def.conditions[0].value);
+    setAi(null);
   }, [type]);
 
+  // Levels belong to the symbol+timeframe they were picked on — drop them if either moves.
+  useEffect(() => { setAi(null); }, [symbol, timeframe]);
+
   const selectedCond = def.conditions.find((c) => c.value === condition) ?? def.conditions[0];
+  const needsLevels  = type === "AI_SR";
+
+  async function fetchLevels() {
+    setAiBusy(true);
+    try {
+      setAi(await api.aiLevels({ symbol, timeframe }));
+    } catch (e: any) {
+      toast.error(e?.message || "Could not get AI levels");
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   function handleAdd() {
+    if (needsLevels && !ai) return;   // button is disabled too; belt and braces
     onAdd({
       indicator_type: type,
-      params,
+      params: ai
+        ? { ...params, support: ai.support, resistance: ai.resistance }
+        : params,
       condition: selectedCond.value,
       threshold: selectedCond.needsThreshold ? threshold : null,
     });
@@ -239,8 +281,50 @@ function AddIndicatorModal({
           />
         )}
 
+        {needsLevels && (
+          <div className="rounded-lg border border-border bg-surface/50 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-xs text-text-secondary">
+                Levels for <span className="font-mono text-text-primary">{symbol}</span> on{" "}
+                <span className="font-mono text-text-primary">{timeframe}</span>
+              </div>
+              <Button size="sm" variant="secondary" onClick={fetchLevels} disabled={aiBusy}>
+                {aiBusy ? "Reading chart…" : ai ? "Re-pick" : "Pick with AI"}
+              </Button>
+            </div>
+
+            {ai ? (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {ai.support.map((l) => (
+                    <span key={`s${l}`} className="px-2 py-0.5 rounded-full text-xs font-mono bg-success/10 text-success border border-success/30">
+                      S {l.toLocaleString("en-IN")}
+                    </span>
+                  ))}
+                  {ai.resistance.map((l) => (
+                    <span key={`r${l}`} className="px-2 py-0.5 rounded-full text-xs font-mono bg-danger/10 text-danger border border-danger/30">
+                      R {l.toLocaleString("en-IN")}
+                    </span>
+                  ))}
+                </div>
+                {ai.note && <p className="text-xs text-text-secondary leading-relaxed">{ai.note}</p>}
+                <p className="text-[11px] text-text-secondary/70 leading-relaxed">
+                  These prices are saved with the strategy, so backtests stay reproducible.
+                  Re-pick when price structure changes.
+                </p>
+              </>
+            ) : (
+              <p className="text-xs text-text-secondary">
+                Pick levels before adding — the condition needs prices to test against.
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="flex gap-2 pt-2">
-          <Button onClick={handleAdd} className="flex-1">Add Indicator</Button>
+          <Button onClick={handleAdd} className="flex-1" disabled={needsLevels && !ai}>
+            Add Indicator
+          </Button>
           <Button variant="secondary" onClick={onClose} className="flex-1">Cancel</Button>
         </div>
       </div>
@@ -599,6 +683,8 @@ export default function StrategyBuilder() {
         open={showAddInd}
         onClose={() => setShowAddInd(false)}
         onAdd={addIndicator}
+        symbol={symbol}
+        timeframe={timeframe}
       />
 
       {showBacktest && !isNew && (

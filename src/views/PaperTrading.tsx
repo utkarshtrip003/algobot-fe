@@ -288,7 +288,11 @@ export default function PaperTrading() {
         await chartRef.current?.waitForReady();
         chartRef.current?.clearAllIndicators();
         for (const ind of s.strategy_indicators) {
-          await chartRef.current?.addIndicator(ind.indicator_type, ind.params);
+          // Params may carry level arrays (AI_SR); the chart overlay only takes scalars.
+          const scalars = Object.fromEntries(
+            Object.entries(ind.params ?? {}).filter(([, v]) => typeof v === "number")
+          ) as Record<string, number>;
+          await chartRef.current?.addIndicator(ind.indicator_type, scalars);
         }
         toast.info(`${s.strategy_indicators.length} indicator${s.strategy_indicators.length > 1 ? "s" : ""} applied`, { duration: 2000 });
       }
