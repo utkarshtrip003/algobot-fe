@@ -1,0 +1,164 @@
+import { expect, request as pwRequest, test } from "@playwright/test";
+
+/**
+ * The frontend/backend contract, checked against a running backend.
+ *
+ * Start it first:  cd "auto trading/algo-bot" && uvicorn api.main:app --port 8000
+ * Every test here skips cleanly if nothing is listening, so the suite still passes with the
+ * backend down — it just tells you it did not check.
+ *
+ * These assert the shapes `src/lib/api.ts` depends on, and the two properties the August 2026
+ * accuracy work established: that endpoints spending money are authenticated, and that
+ * historical S/R signals contain no future information.
+ */
+
+const API = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
+
+let up = false;
+let ctx: Awaited<ReturnType<typeof pwRequest.newContext>>;
+
+test.beforeAll(async () => {
+  ctx = await pwRequest.newContext({ baseURL: API, timeout: 60_000 });
+  try {
+    up = (await ctx.get("/health", { timeout: 5_000 })).ok();
+  } catch {
+    up = false;
+  }
+});
+
+test.afterAll(async () => ctx?.dispose());
+
+test.beforeEach(() => {
+  test.skip(!up, `no backend on ${API} — start uvicorn to run these`);
+});
+
+test.describe("health", () => {
+  test("reports ok", async () => {
+    expect(await (await ctx.get("/health")).json()).toMatchObject({ status: "ok" });
+  });
+});
+
+test.describe("endpoints that cost money require auth", () => {
+  // /market-data/ai-levels spends Anthropic tokens per call. If this ever returns 200
+  // unauthenticated, anyone on the internet can bill you.
+  test("ai-levels rejects an anonymous caller", async () => {
+    const res = await ctx.get("/market-data/ai-levels?symbol=BTC-USD&timeframe=1h");
+    expect(res.status(), "ai-levels must not be open to the world").toBe(401);
+  });
+
+  test("strategy signals reject an anonymous caller", async () => {
+    expect((await ctx.get("/backtest/some-id/signals")).status()).toBe(401);
+  });
+
+  test("strategies list rejects an anonymous caller", async () => {
+    expect((await ctx.get("/strategies")).status()).toBe(401);
+  });
+});
+
+test.describe("support-resistance contract", () => {
+  test("returns the shape src/lib/api.ts declares as SRLevels", async () => {
+    const res = await ctx.get(
+      "/market-data/support-resistance?symbol=BTC-USD&timeframe=1h&lookback=5&levels=3",
+    );
+    test.skip(res.status() === 404, "no market data for this symbol right now");
+    expect(res.ok()).toBeTruthy();
+
+    const body = await res.json();
+    expect(Array.isArray(body.support)).toBeTruthy();
+    expect(Array.isArray(body.resistance)).toBeTruthy();
+    expect(Array.isArray(body.signals)).toBeTruthy();
+    expect(typeof body.current_price).toBe("number");
+    expect(typeof body.atr).toBe("number");
+
+    for (const s of body.signals) {
+      expect(typeof s.time).toBe("number");
+      expect(["BUY", "SELL"]).toContain(s.action);
+      expect(typeof s.level).toBe("number");
+    }
+  });
+
+  test("support sits below the current price and resistance above", async () => {
+    const res = await ctx.get(
+      "/market-data/support-resistance?symbol=BTC-USD&timeframe=1h&lookback=5&levels=3",
+    );
+    test.skip(res.status() === 404, "no market data for this symbol right now");
+    const { support, resistance, current_price } = await res.json();
+    for (const s of support) expect(s, `support ${s} is above price`).toBeLessThanOrEqual(current_price * 1.001);
+    for (const r of resistance) expect(r, `resistance ${r} is below price`).toBeGreaterThanOrEqual(current_price * 0.999);
+  });
+
+  test("signals come back in time order", async () => {
+    const res = await ctx.get("/market-data/support-resistance?symbol=BTC-USD&timeframe=1h");
+    test.skip(res.status() === 404, "no market data for this symbol right now");
+    const times = (await res.json()).signals.map((s: any) => s.time);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  test("historical signals carry per-bar levels, not one global pair", async () => {
+    // Regression guard for the lookahead bug: the old implementation computed one set of
+    // levels from the whole dataframe and stamped it on every bar, so every signal shared
+    // the same handful of `level` values. Causal replay re-derives levels as price moves.
+    const res = await ctx.get("/market-data/support-resistance?symbol=BTC-USD&timeframe=1h");
+    test.skip(res.status() === 404, "no market data for this symbol right now");
+    const { signals, support, resistance } = await res.json();
+    test.skip(signals.length < 8, "not enough signals in this window to judge");
+
+    const shown = new Set<number>([...support, ...resistance]);
+    const usedByHistory = new Set<number>(signals.map((s: any) => s.level));
+    // At least one historical signal should reference a level that is NOT in today's
+    // displayed set — proving history was evaluated against its own levels.
+    const historical = [...usedByHistory].filter((l) => !shown.has(l));
+    expect(
+      historical.length,
+      "every historical signal used a currently-displayed level — levels may not be causal",
+    ).toBeGreaterThan(0);
+  });
+});
+
+test.describe("candles contract", () => {
+  test("returns the CandleBar shape the chart expects", async () => {
+    const res = await ctx.get("/market-data/candles?symbol=BTC-USD&timeframe=1h");
+    test.skip(res.status() === 404, "no market data for this symbol right now");
+    expect(res.ok()).toBeTruthy();
+
+    const bars = await res.json();
+    expect(Array.isArray(bars)).toBeTruthy();
+    expect(bars.length).toBeGreaterThan(0);
+
+    for (const b of bars.slice(0, 5)) {
+      for (const k of ["time", "open", "high", "low", "close"]) {
+        expect(typeof b[k], `${k} must be numeric`).toBe("number");
+      }
+      expect(b.high).toBeGreaterThanOrEqual(b.low);
+    }
+    const times = bars.map((b: any) => b.time);
+    expect(times, "candles must be in time order").toEqual([...times].sort((a, b) => a - b));
+  });
+
+  test("an unknown symbol 404s rather than returning junk", async () => {
+    const res = await ctx.get("/market-data/candles?symbol=NOT_A_REAL_SYMBOL_XYZ");
+    expect([404, 400]).toContain(res.status());
+  });
+});
+
+test.describe("strategy library", () => {
+  test("is readable and every entry has what the beginner cards render", async () => {
+    const res = await ctx.get("/strategy-library");
+    expect(res.ok()).toBeTruthy();
+    const items = await res.json();
+    expect(items.length).toBeGreaterThan(0);
+
+    for (const s of items) {
+      expect(typeof s.id).toBe("string");
+      expect(typeof s.name).toBe("string");
+      expect(typeof s.timeframe).toBe("string");
+      // describeStrategy() derives the plain-English line from buy.indicators — without it
+      // the library card falls back to "No entry rules set yet."
+      expect(Array.isArray(s.buy?.indicators), `${s.id} has no buy.indicators`).toBeTruthy();
+      for (const ind of s.buy.indicators) {
+        expect(typeof ind.indicator_type).toBe("string");
+        expect(typeof ind.condition).toBe("string");
+      }
+    }
+  });
+});
