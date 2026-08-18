@@ -18,8 +18,9 @@ import {
 } from "lightweight-charts";
 import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type SymbolHit, type IndicatorParams, type StrategySignal } from "@/lib/api";
 import { signalMeaning, explainCondition, BIAS_LABEL } from "@/lib/explain";
+import { detectPatterns, outlook, type PatternHit, type Outlook } from "@/lib/patterns";
 import { Button } from "@/components/ui/Button";
-import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2 } from "lucide-react";
+import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2, CandlestickChart, Compass } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CustomFormulaPanel } from "./CustomFormulaPanel";
@@ -234,6 +235,17 @@ export const TradingChart = forwardRef<
   const trendStart   = useRef<{ time: number; price: number } | null>(null);
   const [drawCount, setDrawCount] = useState(0);
 
+  // ── Candlestick patterns & market outlook ──
+  const barsRef = useRef<CandleBar[]>([]);
+  const [patterns, setPatterns] = useState<PatternHit[] | null>(null);
+  const [view,     setView]     = useState<Outlook | null>(null);
+  const patternsOnRef = useRef(false);
+  patternsOnRef.current = patterns !== null;
+  // Two independent marker sources share one series, so each keeps its own list and
+  // applyMarkers() writes the union — otherwise whichever ran last wipes the other.
+  const strategyMarkersRef = useRef<any[]>([]);
+  const patternMarkersRef  = useRef<any[]>([]);
+
   const [aiNote,      setAiNote]      = useState("");
   const [aiBusy,      setAiBusy]      = useState(false);
   const [aiLevels,    setAiLevels]    = useState<
@@ -317,6 +329,40 @@ export const TradingChart = forwardRef<
     setDrawCount(0);
   }, []);
 
+  const applyMarkers = useCallback(() => {
+    if (!candleRef.current) return;
+    const all = [...strategyMarkersRef.current, ...patternMarkersRef.current].sort((a, b) => a.time - b.time);
+    if (markersApiRef.current) markersApiRef.current.setMarkers(all);
+    else markersApiRef.current = createSeriesMarkers(candleRef.current, all as any) as any;
+  }, []);
+
+  const showPatterns = useCallback((bars: CandleBar[]) => {
+    const hits = detectPatterns(bars);
+    // ponytail: only the newest 30 get drawn — a full year of labels is unreadable.
+    const recent = hits.slice(-30);
+    patternMarkersRef.current = recent.map(h => ({
+      time:     h.time,
+      position: h.bias === "down" ? "aboveBar" : "belowBar",
+      color:    h.bias === "up" ? "#089981" : h.bias === "down" ? "#ef4444" : "#94a3b8",
+      shape:    h.bias === "up" ? "arrowUp" : h.bias === "down" ? "arrowDown" : "circle",
+      text:     h.name,
+    }));
+    applyMarkers();
+    setPatterns(recent);
+    setView(outlook(bars, hits));
+  }, [applyMarkers]);
+
+  const togglePatterns = useCallback(() => {
+    if (patterns) {
+      patternMarkersRef.current = [];
+      applyMarkers();
+      setPatterns(null);
+      setView(null);
+      return;
+    }
+    if (barsRef.current.length) showPatterns(barsRef.current);
+  }, [patterns, applyMarkers, showPatterns]);
+
   // ── Load full candles ───────────────────────────────────────────────────────
   const loadCandles = useCallback(async (sym = symbol, tf = timeframe) => {
     if (!candleRef.current) return;
@@ -339,13 +385,16 @@ export const TradingChart = forwardRef<
 
       candleRef.current.setData(colored as any);
       chartRef.current?.timeScale().fitContent();
+      barsRef.current = bars;
       if (bars.length > 0) lastBarRef.current = bars[bars.length - 1];
+      // Markers are keyed by bar time, so they'd point at nothing after a reload.
+      if (patternsOnRef.current && bars.length) showPatterns(bars);
     } catch (e) {
       console.error("Candle load error:", e);
     } finally {
       loadingRef.current = false; setLoading(false);
     }
-  }, [symbol, timeframe]);
+  }, [symbol, timeframe, showPatterns]);
 
   useEffect(() => { loadCandles(symbol, timeframe); }, [symbol, timeframe]);
 
@@ -419,15 +468,16 @@ export const TradingChart = forwardRef<
       const markers = signals.map(sig => sig.action === "BUY"
         ? { time: sig.time as any, position: "belowBar" as const, color: "#089981", shape: "arrowUp" as const,   text: "B" }
         : { time: sig.time as any, position: "aboveBar" as const, color: "#ef4444", shape: "arrowDown" as const, text: "S" });
-      if (markersApiRef.current) markersApiRef.current.setMarkers(markers);
-      else markersApiRef.current = createSeriesMarkers(candleRef.current, markers);
+      strategyMarkersRef.current = markers;
+      applyMarkers();
       // Keep the signals themselves so hovering a marker can explain what it means.
       signalsByTimeRef.current = new Map(signals.map(s => [s.time, s]));
     } catch { /* markers are best-effort */ }
   }
 
   function clearAppliedStrategy() {
-    markersApiRef.current?.setMarkers([]);
+    strategyMarkersRef.current = [];
+    applyMarkers();
     signalsByTimeRef.current = null;
     setHoveredSignal(null);
     setAppliedStrategy(null);
@@ -939,6 +989,47 @@ export const TradingChart = forwardRef<
           <span className="ml-1 text-xs font-semibold">AI S/R</span>
         </Button>
 
+        {/* Candlestick patterns + where the market is leaning. Pure maths on the loaded
+            bars, so it's free to toggle — unlike AI S/R above. */}
+        <Button
+          variant={patterns ? "primary" : "ghost"}
+          size="sm"
+          title={patterns ? "Hide candlestick patterns" : "Mark textbook candlestick patterns and read the outlook"}
+          onClick={togglePatterns}
+        >
+          <CandlestickChart size={13} />
+          <span className="ml-1 text-xs font-semibold">Patterns</span>
+        </Button>
+
+        {/* Drawing tools */}
+        <div className="flex items-center gap-0.5 bg-surface border border-border rounded-lg p-0.5">
+          <button
+            title="Move / no tool"
+            onClick={() => setTool(null)}
+            className={cn("p-1.5 rounded transition-colors",
+              tool === null ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
+          ><MousePointer2 size={13} /></button>
+          <button
+            title="Horizontal line — click a price"
+            onClick={() => setTool(tool === "hline" ? null : "hline")}
+            className={cn("p-1.5 rounded transition-colors",
+              tool === "hline" ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
+          ><Minus size={13} /></button>
+          <button
+            title="Trendline — click two points"
+            onClick={() => setTool(tool === "trend" ? null : "trend")}
+            className={cn("p-1.5 rounded transition-colors",
+              tool === "trend" ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
+          ><TrendingUp size={13} /></button>
+          {drawCount > 0 && (
+            <button
+              title="Clear drawings"
+              onClick={clearDrawings}
+              className="p-1.5 rounded text-text-secondary hover:text-bear transition-colors"
+            ><Trash2 size={13} /></button>
+          )}
+        </div>
+
         {/* Applied strategy chip */}
         {appliedStrategy && (
           <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-accent-soft border border-accent/30 text-accent text-xs font-semibold max-w-[260px]">
@@ -1097,6 +1188,27 @@ export const TradingChart = forwardRef<
             <span className="font-semibold text-text-primary">AI levels ({aiLevels.timeframe}):</span>{" "}
             {aiNote}
           </p>
+        </div>
+      )}
+
+      {/* ── Where the market is expected to head ─── */}
+      {view && (
+        <div className="flex items-start gap-2 px-4 py-2 border-b border-border bg-surface/50">
+          <Compass size={13} className={cn("shrink-0 mt-0.5",
+            view.bias === "up" ? "text-bull" : view.bias === "down" ? "text-bear" : "text-text-muted")} />
+          <div className="min-w-0">
+            <p className={cn("text-xs font-semibold",
+              view.bias === "up" ? "text-bull" : view.bias === "down" ? "text-bear" : "text-text-primary")}>
+              {view.headline}
+            </p>
+            <ul className="mt-0.5 text-xs text-text-secondary leading-relaxed list-disc pl-4">
+              {view.reasons.map((r, i) => <li key={i}>{r}</li>)}
+            </ul>
+            <p className="mt-1 text-[11px] text-text-muted">
+              A read of what the chart is doing now — {patterns?.length ?? 0} pattern
+              {patterns?.length === 1 ? "" : "s"} marked. Not a prediction, and not advice.
+            </p>
+          </div>
         </div>
       )}
 
