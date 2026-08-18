@@ -120,6 +120,15 @@ export const api = {
       `/market-data/ai-levels?symbol=${encodeURIComponent(p.symbol)}&timeframe=${p.timeframe}`
     ),
 
+  // Also an Anthropic call — fired only when a new candlestick pattern prints, never on a timer.
+  aiWatch: (p: { symbol: string; timeframe: string; pattern?: string }) => {
+    const qs = new URLSearchParams({
+      symbol: p.symbol, timeframe: p.timeframe,
+      ...(p.pattern ? { pattern: p.pattern } : {}),
+    }).toString();
+    return request<AiWatch>(`/market-data/ai-watch?${qs}`);
+  },
+
   pivotPoints: (p: { symbol: string; timeframe: string }) =>
     request<PivotPoints>(`/market-data/pivot-points?symbol=${encodeURIComponent(p.symbol)}&timeframe=${p.timeframe}`),
 
@@ -415,6 +424,18 @@ export interface SRLevels {
 
 /** Claude-picked S/R. Plain numbers — freeze them onto a strategy (indicator AI_SR)
  *  and the filter stays deterministic. */
+export interface AiWatch {
+  bias: "up" | "down" | "neutral";
+  headline: string;
+  note: string;
+  /** Price that would prove the read wrong — null when the model wouldn't commit. */
+  invalidation: number | null;
+  current_price: number;
+  symbol: string;
+  timeframe: string;
+  pattern: string | null;
+}
+
 export interface AiLevels {
   support:       number[];
   resistance:    number[];

@@ -16,11 +16,11 @@ import {
   type ISeriesApi,
   createSeriesMarkers,
 } from "lightweight-charts";
-import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type SymbolHit, type IndicatorParams, type StrategySignal } from "@/lib/api";
+import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type SymbolHit, type IndicatorParams, type StrategySignal, type AiWatch } from "@/lib/api";
 import { signalMeaning, explainCondition, BIAS_LABEL } from "@/lib/explain";
 import { detectPatterns, outlook, type PatternHit, type Outlook } from "@/lib/patterns";
 import { Button } from "@/components/ui/Button";
-import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2, CandlestickChart, Compass } from "lucide-react";
+import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2, CandlestickChart, Compass, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CustomFormulaPanel } from "./CustomFormulaPanel";
@@ -241,6 +241,16 @@ export const TradingChart = forwardRef<
   const [view,     setView]     = useState<Outlook | null>(null);
   const patternsOnRef = useRef(false);
   patternsOnRef.current = patterns !== null;
+
+  // ── AI watch ──
+  // Each read costs an Anthropic call, so it fires only when a *new* pattern prints on the
+  // newest bar, at most once per bar, and stops entirely after MAX_AI_READS in a session.
+  const MAX_AI_READS = 20;
+  const [watching, setWatching] = useState(false);
+  const [aiRead,   setAiRead]   = useState<AiWatch | null>(null);
+  const [readCount, setReadCount] = useState(0);
+  const watchRef     = useRef({ on: false, reads: 0, lastBar: 0 });
+  watchRef.current.on = watching;
   // Two independent marker sources share one series, so each keeps its own list and
   // applyMarkers() writes the union — otherwise whichever ran last wipes the other.
   const strategyMarkersRef = useRef<any[]>([]);
@@ -336,6 +346,31 @@ export const TradingChart = forwardRef<
     else markersApiRef.current = createSeriesMarkers(candleRef.current, all as any) as any;
   }, []);
 
+  /** Called on every candle refresh while watching. One AI read per new pattern, max. */
+  const maybeAskAI = useCallback(async (bars: CandleBar[], hits: PatternHit[]) => {
+    const w = watchRef.current;
+    if (!w.on || !bars.length) return;
+    const newest = bars[bars.length - 1];
+    const fresh = hits[hits.length - 1];
+    // Only a pattern on the newest bar is news; anything older was already read or missed.
+    if (!fresh || fresh.time !== newest.time || fresh.time === w.lastBar) return;
+    if (w.reads >= MAX_AI_READS) return;
+
+    w.lastBar = fresh.time;
+    w.reads += 1;
+    setReadCount(w.reads);
+    try {
+      const read = await api.aiWatch({ symbol, timeframe, pattern: fresh.name });
+      if (!watchRef.current.on) return;   // toggled off while the call was in flight
+      setAiRead(read);
+      toast(`${fresh.name} on ${displayName(symbol)}`, { description: read.headline });
+    } catch {
+      // A failed read must leave the chart as it was — the local pattern marker still stands.
+      w.reads -= 1;
+      setReadCount(w.reads);
+    }
+  }, [symbol, timeframe]);
+
   const showPatterns = useCallback((bars: CandleBar[]) => {
     const hits = detectPatterns(bars);
     // ponytail: only the newest 30 get drawn — a full year of labels is unreadable.
@@ -350,7 +385,8 @@ export const TradingChart = forwardRef<
     applyMarkers();
     setPatterns(recent);
     setView(outlook(bars, hits));
-  }, [applyMarkers]);
+    maybeAskAI(bars, hits);
+  }, [applyMarkers, maybeAskAI]);
 
   const togglePatterns = useCallback(() => {
     if (patterns) {
@@ -358,6 +394,8 @@ export const TradingChart = forwardRef<
       applyMarkers();
       setPatterns(null);
       setView(null);
+      setWatching(false);
+      watchRef.current.on = false;
       return;
     }
     if (barsRef.current.length) showPatterns(barsRef.current);
@@ -1001,6 +1039,25 @@ export const TradingChart = forwardRef<
           <span className="ml-1 text-xs font-semibold">Patterns</span>
         </Button>
 
+        {/* AI watch — asks Claude for a read whenever a new pattern prints on the newest bar. */}
+        <Button
+          variant={watching ? "primary" : "ghost"}
+          size="sm"
+          title={watching
+            ? `Stop AI watch (${readCount}/${MAX_AI_READS} reads used this session)`
+            : "Let AI watch this chart and explain each new pattern as it prints"}
+          onClick={() => {
+            if (watching) { setWatching(false); watchRef.current.on = false; return; }
+            setWatching(true);
+            watchRef.current.on = true;
+            // Watching without markers would be confusing — turn patterns on with it.
+            if (!patterns && barsRef.current.length) showPatterns(barsRef.current);
+          }}
+        >
+          <Eye size={13} className={watching ? "animate-pulse" : ""} />
+          <span className="ml-1 text-xs font-semibold">AI Watch</span>
+        </Button>
+
         {/* Drawing tools */}
         <div className="flex items-center gap-0.5 bg-surface border border-border rounded-lg p-0.5">
           <button
@@ -1188,6 +1245,40 @@ export const TradingChart = forwardRef<
             <span className="font-semibold text-text-primary">AI levels ({aiLevels.timeframe}):</span>{" "}
             {aiNote}
           </p>
+        </div>
+      )}
+
+      {/* ── Latest AI read ─── */}
+      {watching && (
+        <div className="flex items-start gap-2 px-4 py-2 border-b border-border bg-accent-soft/40">
+          <Eye size={13} className="text-accent shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            {aiRead ? (
+              <>
+                <p className={cn("text-xs font-semibold",
+                  aiRead.bias === "up" ? "text-bull" : aiRead.bias === "down" ? "text-bear" : "text-text-primary")}>
+                  {aiRead.pattern ? `${aiRead.pattern} — ` : ""}{aiRead.headline}
+                </p>
+                <p className="text-xs text-text-secondary leading-relaxed">{aiRead.note}</p>
+                {aiRead.invalidation !== null && (
+                  <p className="text-xs text-text-secondary mt-0.5">
+                    Wrong if price closes past{" "}
+                    <span className="font-mono text-text-primary">
+                      {isINR(symbol) ? "₹" : "$"}{aiRead.invalidation.toLocaleString("en-IN")}
+                    </span>.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-text-secondary">
+                Watching {displayName(symbol)} ({timeframe}) — AI reads the chart the moment a new pattern prints.
+              </p>
+            )}
+            <p className="mt-1 text-[11px] text-text-muted">
+              {readCount}/{MAX_AI_READS} AI reads used this session
+              {readCount >= MAX_AI_READS ? " — limit reached, patterns still update." : ""}. Not advice.
+            </p>
+          </div>
         </div>
       )}
 
