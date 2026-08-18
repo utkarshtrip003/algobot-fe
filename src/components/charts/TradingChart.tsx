@@ -19,10 +19,18 @@ import {
 import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type SymbolHit, type IndicatorParams, type StrategySignal } from "@/lib/api";
 import { signalMeaning, explainCondition, BIAS_LABEL } from "@/lib/explain";
 import { Button } from "@/components/ui/Button";
-import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles } from "lucide-react";
+import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CustomFormulaPanel } from "./CustomFormulaPanel";
+
+/** Two clicked anchors → line-series data. Sorted, because lightweight-charts
+ *  rejects out-of-order times, and a user can draw right-to-left. */
+export function trendData(a: { time: number; price: number }, b: { time: number; price: number }) {
+  return [a, b]
+    .sort((x, y) => x.time - y.time)
+    .map(p => ({ time: p.time, value: p.price }));
+}
 
 // ── Symbol databases ──────────────────────────────────────────────────────────
 type SymbolEntry = { symbol: string; display: string; name: string; group: "NSE" | "Crypto" };
@@ -217,6 +225,15 @@ export const TradingChart = forwardRef<
     { sig: StrategySignal; x: number; y: number } | null
   >(null);
 
+  // ── Drawing tools ──
+  // ponytail: drawings live only in this session — no persistence until someone asks.
+  const [tool, setTool] = useState<null | "hline" | "trend">(null);
+  const toolRef      = useRef(tool);
+  toolRef.current    = tool;
+  const drawingsRef  = useRef<{ lines: any[]; series: ISeriesApi<"Line">[] }>({ lines: [], series: [] });
+  const trendStart   = useRef<{ time: number; price: number } | null>(null);
+  const [drawCount, setDrawCount] = useState(0);
+
   const [aiNote,      setAiNote]      = useState("");
   const [aiBusy,      setAiBusy]      = useState(false);
   const [aiLevels,    setAiLevels]    = useState<
@@ -260,7 +277,44 @@ export const TradingChart = forwardRef<
       setHoveredSignal(sig ? { sig, x: param.point.x, y: param.point.y } : null);
     });
 
+    // Drawing tools. Reads the active tool from a ref so this binds once.
+    chart.subscribeClick((param) => {
+      const t = toolRef.current;
+      if (!t || !param.point || param.time == null || !candleRef.current) return;
+      const price = candleRef.current.coordinateToPrice(param.point.y);
+      if (price == null) return;
+      const time = param.time as number;
+
+      if (t === "hline") {
+        drawingsRef.current.lines.push((candleRef.current as any).createPriceLine({
+          price, color: "#f59e0b", lineWidth: 1, lineStyle: 0,
+          axisLabelVisible: true, title: "",
+        }));
+      } else {
+        // First click anchors, second click draws. Endpoints snap to bar times.
+        if (!trendStart.current) { trendStart.current = { time, price }; return; }
+        const s = chart.addSeries(LineSeries, {
+          color: "#f59e0b", lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
+        }, 0);
+        s.setData(trendData(trendStart.current, { time, price }) as any);
+        drawingsRef.current.series.push(s);
+        trendStart.current = null;
+      }
+      setTool(null);
+      setDrawCount(n => n + 1);
+    });
+
     return () => { ro.disconnect(); chart.remove(); };
+  }, []);
+
+  const clearDrawings = useCallback(() => {
+    const d = drawingsRef.current;
+    d.lines.forEach(l => { try { (candleRef.current as any)?.removePriceLine(l); } catch {} });
+    d.series.forEach(s => { try { chartRef.current?.removeSeries(s); } catch {} });
+    drawingsRef.current = { lines: [], series: [] };
+    trendStart.current = null;
+    setTool(null);
+    setDrawCount(0);
   }, []);
 
   // ── Load full candles ───────────────────────────────────────────────────────
