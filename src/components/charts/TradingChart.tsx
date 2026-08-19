@@ -188,10 +188,16 @@ const TIMEFRAMES = ["1m","5m","15m","30m","1h","4h","1d"];
 
 export const TradingChart = forwardRef<
   TradingChartHandle,
-  { defaultSymbol?: string; onSymbolChange?: (yfSymbol: string, displaySym: string) => void }
+  {
+    defaultSymbol?: string;
+    onSymbolChange?: (yfSymbol: string, displaySym: string) => void;
+    /** Every quote poll, so a sibling panel can price an order without polling again. */
+    onQuote?: (q: Quote) => void;
+  }
 >(function TradingChart({
   defaultSymbol = "^NSEI",
   onSymbolChange,
+  onQuote,
 }, ref) {
   const containerRef  = useRef<HTMLDivElement>(null);
   const chartRef      = useRef<IChartApi | null>(null);
@@ -238,6 +244,10 @@ export const TradingChart = forwardRef<
   // ── Candlestick patterns & market outlook ──
   const barsRef = useRef<CandleBar[]>([]);
   const [patterns, setPatterns] = useState<PatternHit[] | null>(null);
+  const patternsByTimeRef = useRef<Map<number, PatternHit> | null>(null);
+  const [hoveredPattern, setHoveredPattern] = useState<
+    { hit: PatternHit; x: number; y: number } | null
+  >(null);
   const [view,     setView]     = useState<Outlook | null>(null);
   const patternsOnRef = useRef(false);
   patternsOnRef.current = patterns !== null;
@@ -292,11 +302,15 @@ export const TradingChart = forwardRef<
     // Hovering a bar that carries a signal explains what the signal means. Reads from a ref
     // rather than state so this subscription is set up once and never needs re-binding.
     chart.subscribeCrosshairMove((param) => {
-      const map = signalsByTimeRef.current;
       const t = param.time as number | undefined;
-      if (!map || t == null || !param.point) { setHoveredSignal(null); return; }
-      const sig = map.get(t);
-      setHoveredSignal(sig ? { sig, x: param.point.x, y: param.point.y } : null);
+      if (t == null || !param.point) { setHoveredSignal(null); setHoveredPattern(null); return; }
+      const { x, y } = param.point;
+
+      const sig = signalsByTimeRef.current?.get(t);
+      setHoveredSignal(sig ? { sig, x, y } : null);
+
+      const hit = patternsByTimeRef.current?.get(t);
+      setHoveredPattern(hit ? { hit, x, y } : null);
     });
 
     // Drawing tools. Reads the active tool from a ref so this binds once.
@@ -383,6 +397,7 @@ export const TradingChart = forwardRef<
       text:     h.name,
     }));
     applyMarkers();
+    patternsByTimeRef.current = new Map(recent.map(h => [h.time, h]));
     setPatterns(recent);
     setView(outlook(bars, hits));
     maybeAskAI(bars, hits);
@@ -392,6 +407,8 @@ export const TradingChart = forwardRef<
     if (patterns) {
       patternMarkersRef.current = [];
       applyMarkers();
+      patternsByTimeRef.current = null;
+      setHoveredPattern(null);
       setPatterns(null);
       setView(null);
       setWatching(false);
@@ -441,6 +458,7 @@ export const TradingChart = forwardRef<
     try {
       const q = await api.quote(sym);
       setQuote(q);
+      onQuote?.(q);
       setLiveTs(Date.now());
 
       // Live-update last candle's close price
@@ -1378,11 +1396,64 @@ export const TradingChart = forwardRef<
         {/* Textbook reading of the signal under the cursor. Follows the crosshair, and is
             pointer-events-none so it can never swallow a chart drag. */}
         {hoveredSignal && <SignalTooltip {...hoveredSignal} />}
+
+        {/* Hovering a pattern marker explains the shape and what would confirm it. The
+            strategy tooltip wins when both land on the same bar — it's the more specific one. */}
+        {!hoveredSignal && hoveredPattern && <PatternTooltip {...hoveredPattern} />}
       </div>
 
     </div>
   );
 });
+
+/** What a candlestick pattern means and what happens next, anchored near the hovered bar. */
+function PatternTooltip({ hit, x, y }: { hit: PatternHit; x: number; y: number }) {
+  const when = new Date(hit.time * 1000).toLocaleString("en-IN", {
+    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+  });
+  const tone =
+    hit.bias === "up"   ? { color: "var(--bull)", bg: "var(--bull-soft)", border: "var(--bull-border)" } :
+    hit.bias === "down" ? { color: "var(--bear)", bg: "var(--bear-soft)", border: "var(--bear-border)" } :
+                          { color: "var(--text-secondary)", bg: "var(--bg-surface)", border: "var(--border)" };
+
+  // Flip to the other side of the cursor near the right edge so it stays on screen.
+  const flip = typeof window !== "undefined" && x > window.innerWidth - 340;
+
+  return (
+    <div
+      className="absolute z-30 pointer-events-none w-[290px] rounded-lg border border-border bg-surface p-3 shadow-xl"
+      style={{
+        left:  flip ? undefined : x + 14,
+        right: flip ? 14 : undefined,
+        top:   Math.max(8, y - 12),
+      }}
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className="inline-flex items-center gap-1 rounded-pill border px-1.5 py-px text-[10px] font-bold"
+          style={{ color: tone.color, background: tone.bg, borderColor: tone.border }}
+        >
+          {hit.bias === "up" ? "↑ " : hit.bias === "down" ? "↓ " : "• "}{hit.name}
+        </span>
+        <span className="text-[11px] text-text-muted">{when}</span>
+      </div>
+
+      <p className="text-[11.5px] text-text-secondary leading-relaxed mt-2">{hit.note}</p>
+
+      <div className="mt-2 border-t border-border-faint pt-1.5">
+        <div className="text-[10.5px] font-semibold uppercase tracking-wide text-text-muted">
+          What can happen now
+        </div>
+        <p className="text-[11.5px] text-text-secondary leading-relaxed mt-1">{hit.next}</p>
+      </div>
+
+      <p className="text-[10.5px] text-text-muted leading-relaxed mt-2">
+        {BIAS_LABEL[hit.bias]} — a tendency, not a prediction. Patterns fail often; wait for the
+        confirmation above.
+      </p>
+    </div>
+  );
+}
 
 /** What a marker means, in textbook terms, anchored near the hovered bar. */
 function SignalTooltip({ sig, x, y }: { sig: StrategySignal; x: number; y: number }) {

@@ -158,7 +158,11 @@ export const api = {
     }),
   paperClose: (symbol: string) =>
     request<{ message: string; pnl: number }>(`/paper/close/${encodeURIComponent(symbol)}`, { method: "POST" }),
-  paperManualOrder: (body: { symbol: string; side: "BUY" | "SELL"; qty: number; stop_loss_pct?: number; take_profit_pct?: number }) =>
+  paperMargin:     () => request<PaperMargin>("/paper/margin"),
+  paperOpenOrders: () => request<PaperOpenOrder[]>("/paper/open-orders"),
+  paperCancel:     (orderId: string) =>
+    request<{ message: string; status: string }>(`/paper/cancel/${orderId}`, { method: "POST" }),
+  paperManualOrder: (body: { symbol: string; side: "BUY" | "SELL"; qty: number; stop_loss_pct?: number; take_profit_pct?: number; order_type?: "MARKET" | "LIMIT"; limit_price?: number; leverage?: number }) =>
     request<{ message: string; order: PaperOrder }>("/paper/order", { method: "POST", body: JSON.stringify(body) }),
   paperSetExit: (symbol: string, body: { stop_loss_pct?: number; take_profit_pct?: number }) =>
     request<{ message: string }>(`/paper/set-exit/${encodeURIComponent(symbol)}`, {
@@ -452,6 +456,23 @@ export interface PaperSummary {
   mode: string;
 }
 
+export interface PaperMargin {
+  capital: number;
+  used: number;
+  available: number;
+}
+
+export interface PaperOpenOrder {
+  id: string;
+  symbol: string;
+  side: "BUY" | "SELL";
+  qty: number;
+  limit_price: number | null;
+  leverage: number;
+  status: string;
+  ts: string | null;
+}
+
 export interface PaperPosition {
   symbol: string;
   qty: number;
@@ -468,7 +489,8 @@ export interface PaperOrder {
   symbol: string;
   side: "BUY" | "SELL";
   qty: number;
-  price: number;
+  /** null while a limit order is still resting — it has no fill price yet. */
+  price: number | null;
   status: string;
   broker_order_id: string;
   ts: string | null;

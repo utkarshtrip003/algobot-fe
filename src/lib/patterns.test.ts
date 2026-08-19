@@ -76,6 +76,19 @@ const nameAt = (bars: Bar[], time: number) =>
   assert.equal(new Set(times).size, times.length);
 }
 
+// Every hit must carry both halves of the tooltip — a marker with no "what happens now"
+// is a label the beginner can't act on.
+{
+  const bars = [...filler(), bar(100, 102, 98, 100.05), bar(100, 100.5, 94, 100.2),
+                bar(100, 106, 99.8, 100.2)];
+  const hits = detectPatterns(bars);
+  assert.ok(hits.length >= 3);
+  for (const h of hits) {
+    assert.ok(h.note.length > 20, `${h.name} has no note`);
+    assert.ok(h.next.length > 20, `${h.name} has no next-step guidance`);
+  }
+}
+
 // ── Outlook ──────────────────────────────────────────────────────────────────
 {
   const rising: Bar[] = Array.from({ length: 30 }, (_, i) =>
