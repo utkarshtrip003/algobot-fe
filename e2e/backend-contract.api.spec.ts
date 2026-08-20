@@ -123,6 +123,56 @@ test.describe("paper trading contract", () => {
   });
 });
 
+test.describe("UDF datafeed contract", () => {
+  // The shape TradingView's Advanced Charts library expects. It is unforgiving: a wrong field
+  // name shows as an empty chart with no error anywhere.
+  test("config advertises resolutions and search", async () => {
+    const cfg = await (await ctx.get("/udf/config")).json();
+    expect(cfg.supported_resolutions).toContain("5");
+    expect(cfg.supported_resolutions).toContain("1D");
+    expect(cfg.supports_search).toBe(true);
+  });
+
+  test("symbol info sets a session that matches the market", async () => {
+    const crypto = await (await ctx.get("/udf/symbols?symbol=BTC-USD")).json();
+    expect(crypto).toMatchObject({ session: "24x7", type: "crypto", has_intraday: true });
+
+    // An NSE stock on a 24x7 session draws empty candles all night.
+    const stock = await (await ctx.get("/udf/symbols?symbol=TCS.NS")).json();
+    expect(stock.session).not.toBe("24x7");
+    expect(stock.timezone).toBe("Asia/Kolkata");
+  });
+
+  test("history returns parallel arrays of equal length, in time order", async () => {
+    const to = Math.floor(Date.now() / 1000);
+    const from = to - 60 * 60 * 24 * 3;
+    const h = await (await ctx.get(`/udf/history?symbol=BTC-USD&resolution=60&from=${from}&to=${to}`)).json();
+
+    expect(h.s).toBe("ok");
+    expect(h.t.length).toBeGreaterThan(0);
+    for (const k of ["o", "h", "l", "c", "v"]) expect(h[k].length).toBe(h.t.length);
+    expect([...h.t]).toEqual([...h.t].sort((a: number, b: number) => a - b));
+    // Every bar has to be a real bar, or the library renders a broken candle.
+    h.t.forEach((_: number, i: number) => {
+      expect(h.h[i]).toBeGreaterThanOrEqual(h.l[i]);
+    });
+  });
+
+  test("a range we have no data for says so instead of returning nothing", async () => {
+    // 2001: far older than any history here. Without s:"no_data" the library walks backwards
+    // forever asking for older ranges.
+    const h = await (await ctx.get("/udf/history?symbol=BTC-USD&resolution=60&from=1000000000&to=1000086400")).json();
+    expect(h.s).toBe("no_data");
+    expect(h.nextTime === undefined || typeof h.nextTime === "number").toBe(true);
+  });
+
+  test("search finds symbols by fragment", async () => {
+    const hits = await (await ctx.get("/udf/search?query=BTC")).json();
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]).toMatchObject({ symbol: expect.any(String), ticker: expect.any(String) });
+  });
+});
+
 test.describe("scanner contract", () => {
   test("presets carry the indicator shape the strategy builder produces", async () => {
     const res = await ctx.get("/scanner/presets");
