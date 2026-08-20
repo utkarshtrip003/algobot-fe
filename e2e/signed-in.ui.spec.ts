@@ -97,8 +97,11 @@ test.describe("the trading terminal, signed in", () => {
     await expect(page.getByLabel("Quantity")).toBeVisible();
     await expect(page.getByRole("button", { name: "Positions", exact: true })).toBeVisible();
 
-    // The panel controls added alongside the terminal.
-    await expect(page.getByRole("button", { name: "Full screen chart" })).toBeVisible();
+    // Drawing tools sit on the chart, and full screen is reachable from the chart toolbar
+    // rather than only from the side strip.
+    await expect(page.getByRole("toolbar", { name: "Drawing tools" })).toBeVisible();
+    await expect(page.getByTitle("Trendline — click two points")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Full screen chart" }).first()).toBeVisible();
     await expect(page.getByRole("separator", { name: "Resize trading panel" })).toBeVisible();
   });
 

@@ -86,9 +86,11 @@ test.describe("terminal layout", () => {
     await expect.poll(async () => (await rail.boundingBox())?.height ?? 0).toBeGreaterThan(300);
   });
 
-  test("full screen is offered and labelled", async ({ mount, page }) => {
+  test("full screen is offered once, on the chart toolbar", async ({ mount, page }) => {
     await stub(page);
     const c = await mount(<div style={{ height: 700 }}><ChartPage /></div>);
-    await expect(c.getByRole("button", { name: "Full screen chart" })).toBeVisible();
+    // Exactly one: a second copy in the side strip made the same job ambiguous.
+    await expect(c.getByRole("button", { name: "Full screen chart" })).toHaveCount(1);
+    await expect(c.getByRole("toolbar", { name: "Drawing tools" })).toBeVisible();
   });
 });

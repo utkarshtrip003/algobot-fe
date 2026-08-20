@@ -43,6 +43,25 @@ const chart = () => (
 );
 
 test.describe("TradingChart controls", () => {
+  test("full screen is offered on the chart toolbar itself", async ({ mount, page }) => {
+    await stubMarket(page);
+    let toggled = 0;
+    const c = await mount(
+      <div style={{ width: 900, height: 500 }}>
+        <TradingChart defaultSymbol="BTC-USD" onToggleFullscreen={() => { toggled++; }} />
+      </div>,
+    );
+
+    await c.getByRole("button", { name: "Full screen chart" }).click();
+    await expect.poll(() => toggled).toBe(1);
+  });
+
+  test("the chart has no full-screen control when the page does not offer one", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+    await expect(c.getByRole("button", { name: "Full screen chart" })).toHaveCount(0);
+  });
+
   test("Patterns marks the chart and opens the outlook banner", async ({ mount, page }) => {
     await stubMarket(page);
     const c = await mount(chart());
@@ -122,6 +141,8 @@ test.describe("TradingChart controls", () => {
     await stubMarket(page);
     const c = await mount(chart());
 
+    // The rail sits on the chart, so it survives full screen and is where the hand already is.
+    await expect(c.getByRole("toolbar", { name: "Drawing tools" })).toBeVisible();
     const hline = c.getByTitle("Horizontal line — click a price");
     const trend = c.getByTitle("Trendline — click two points");
 

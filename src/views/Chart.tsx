@@ -9,8 +9,7 @@ import { usePanelSize } from "@/lib/usePanelSize";
 import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
-  PanelRightClose, PanelRightOpen, PanelBottomClose, PanelBottomOpen,
-  HelpCircle, Maximize2, Minimize2,
+  PanelRightClose, PanelRightOpen, PanelBottomClose, PanelBottomOpen, HelpCircle,
 } from "lucide-react";
 
 /**
@@ -70,6 +69,8 @@ export default function ChartPage() {
               defaultSymbol={symbol}
               onSymbolChange={(yf) => setSymbol(yf)}
               onQuote={onQuote}
+              onToggleFullscreen={toggleFull}
+              fullscreen={full}
             />
           </div>
 
@@ -131,14 +132,6 @@ export default function ChartPage() {
 
         {/* Panel controls */}
         <div className="hidden lg:flex flex-col gap-1 border-l border-border px-1 pt-3">
-          <button
-            onClick={toggleFull}
-            title={full ? "Exit full screen (Esc)" : "Full screen chart"}
-            aria-label={full ? "Exit full screen" : "Full screen chart"}
-            className="p-1 text-text-secondary hover:text-text-primary"
-          >
-            {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
           <button
             onClick={() => setShowTrade(v => !v)}
             title={showTrade ? "Hide trading panel" : "Show trading panel"}

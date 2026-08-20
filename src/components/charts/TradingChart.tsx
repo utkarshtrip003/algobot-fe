@@ -20,7 +20,7 @@ import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type 
 import { signalMeaning, explainCondition, BIAS_LABEL } from "@/lib/explain";
 import { detectPatterns, outlook, type PatternHit, type Outlook } from "@/lib/patterns";
 import { Button } from "@/components/ui/Button";
-import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2, CandlestickChart, Compass, Eye } from "lucide-react";
+import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2, CandlestickChart, Compass, Eye, Maximize2, Minimize2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CustomFormulaPanel } from "./CustomFormulaPanel";
@@ -193,11 +193,17 @@ export const TradingChart = forwardRef<
     onSymbolChange?: (yfSymbol: string, displaySym: string) => void;
     /** Every quote poll, so a sibling panel can price an order without polling again. */
     onQuote?: (q: Quote) => void;
+    /** Full-screen lives on the page (it covers the whole terminal), but the control belongs
+     *  here — on the chart toolbar, where someone looking at the chart will find it. */
+    onToggleFullscreen?: () => void;
+    fullscreen?: boolean;
   }
 >(function TradingChart({
   defaultSymbol = "^NSEI",
   onSymbolChange,
   onQuote,
+  onToggleFullscreen,
+  fullscreen = false,
 }, ref) {
   const containerRef  = useRef<HTMLDivElement>(null);
   const chartRef      = useRef<IChartApi | null>(null);
@@ -1086,35 +1092,6 @@ export const TradingChart = forwardRef<
           <span className="ml-1 text-xs font-semibold">AI Watch</span>
         </Button>
 
-        {/* Drawing tools */}
-        <div className="flex items-center gap-0.5 bg-surface border border-border rounded-lg p-0.5">
-          <button
-            title="Move / no tool"
-            onClick={() => setTool(null)}
-            className={cn("p-1.5 rounded transition-colors",
-              tool === null ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
-          ><MousePointer2 size={13} /></button>
-          <button
-            title="Horizontal line — click a price"
-            onClick={() => setTool(tool === "hline" ? null : "hline")}
-            className={cn("p-1.5 rounded transition-colors",
-              tool === "hline" ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
-          ><Minus size={13} /></button>
-          <button
-            title="Trendline — click two points"
-            onClick={() => setTool(tool === "trend" ? null : "trend")}
-            className={cn("p-1.5 rounded transition-colors",
-              tool === "trend" ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
-          ><TrendingUp size={13} /></button>
-          {drawCount > 0 && (
-            <button
-              title="Clear drawings"
-              onClick={clearDrawings}
-              className="p-1.5 rounded text-text-secondary hover:text-bear transition-colors"
-            ><Trash2 size={13} /></button>
-          )}
-        </div>
-
         {/* Applied strategy chip */}
         {appliedStrategy && (
           <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-accent-soft border border-accent/30 text-accent text-xs font-semibold max-w-[260px]">
@@ -1155,6 +1132,18 @@ export const TradingChart = forwardRef<
               <span>{secAgo !== null ? `${secAgo}s` : ""}</span>
             </div>
           </div>
+        )}
+
+        {/* Full screen — on the toolbar, not tucked into a side strip. */}
+        {onToggleFullscreen && (
+          <button
+            onClick={onToggleFullscreen}
+            title={fullscreen ? "Exit full screen (Esc)" : "Full screen chart"}
+            aria-label={fullscreen ? "Exit full screen" : "Full screen chart"}
+            className="text-xs text-text-secondary hover:text-text-primary border border-border rounded-lg px-2 py-1.5 transition-colors flex items-center"
+          >
+            {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
         )}
 
         {/* Open in TradingView */}
@@ -1402,6 +1391,38 @@ export const TradingChart = forwardRef<
           </div>
         )}
         <div ref={containerRef} className="w-full h-full" />
+
+        {/* Drawing tools, as a rail on the chart rather than a cluster in the toolbar: this is
+            where the hand already is, and it stays visible in full screen. */}
+        <div
+          role="toolbar"
+          aria-label="Drawing tools"
+          className="absolute left-2 top-2 z-10 flex flex-col gap-0.5 rounded-lg border border-border bg-surface/95 p-1 shadow-lg"
+        >
+          {([
+            { id: null,      icon: MousePointer2, label: "Move / no tool" },
+            { id: "hline",   icon: Minus,         label: "Horizontal line — click a price" },
+            { id: "trend",   icon: TrendingUp,    label: "Trendline — click two points" },
+          ] as const).map(t => (
+            <button
+              key={String(t.id)}
+              title={t.label}
+              aria-label={t.label}
+              aria-pressed={tool === t.id}
+              onClick={() => setTool(tool === t.id ? null : t.id)}
+              className={cn("p-1.5 rounded transition-colors",
+                tool === t.id ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
+            ><t.icon size={14} /></button>
+          ))}
+          {drawCount > 0 && (
+            <button
+              title="Clear drawings"
+              aria-label="Clear drawings"
+              onClick={clearDrawings}
+              className="p-1.5 rounded text-text-secondary hover:text-bear transition-colors border-t border-border mt-0.5 pt-1.5"
+            ><Trash2 size={14} /></button>
+          )}
+        </div>
 
         {/* Textbook reading of the signal under the cursor. Follows the crosshair, and is
             pointer-events-none so it can never swallow a chart drag. */}
