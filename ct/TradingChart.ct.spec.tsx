@@ -164,9 +164,9 @@ test.describe("TradingChart controls", () => {
     await stubMarket(page);
     const c = await mount(chart());
 
-    await expect(c.getByText("Click on the chart to draw")).toHaveCount(0);
+    await expect(c.getByText(/Drag across the chart to draw/)).toHaveCount(0);
     await c.getByTitle("Trendline — click two points").click();
-    await expect(c.getByText("Click on the chart to draw")).toBeVisible();
+    await expect(c.getByText(/Drag across the chart to draw/)).toBeVisible();
 
     // Esc backs out of a tool without drawing anything.
     await page.keyboard.press("Escape");
@@ -181,6 +181,57 @@ test.describe("TradingChart controls", () => {
     await expect(magnet).toHaveAttribute("aria-pressed", "true");
     await magnet.click();
     await expect(magnet).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("dragging across the chart draws in one gesture", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+
+    await c.getByTitle("Trendline — click two points").click();
+    const canvas = c.locator("div").first();
+    const box = (await canvas.boundingBox())!;
+
+    // Press, drag, release — no second trip to the chart.
+    await page.mouse.move(box.x + 200, box.y + 150);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 480, box.y + 300, { steps: 12 });
+    await page.mouse.up();
+
+    // Undo only exists once something is on the chart, so it stands in for "a drawing landed".
+    await expect(c.getByRole("button", { name: "Undo last drawing" })).toBeVisible();
+    await expect(c.getByRole("button", { name: "Delete all drawings" })).toBeVisible();
+  });
+
+  test("undo removes the last drawing and delete clears the rest", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+
+    await c.getByTitle("Horizontal line — click a price").click();
+    const box = (await c.locator("div").first().boundingBox())!;
+    await page.mouse.click(box.x + 250, box.y + 180);
+    await page.mouse.click(box.x + 250, box.y + 240);
+    await expect(c.getByRole("button", { name: "Undo last drawing" })).toBeVisible();
+
+    await c.getByRole("button", { name: "Undo last drawing" }).click();
+    await expect(c.getByRole("button", { name: "Undo last drawing" })).toBeVisible();  // one left
+    await c.getByRole("button", { name: "Delete all drawings" }).click();
+    await expect(c.getByRole("button", { name: "Undo last drawing" })).toHaveCount(0);
+  });
+
+  test("a tremor is not a drag — a tap still anchors the two-click fallback", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+
+    await c.getByTitle("Trendline — click two points").click();
+    const box = (await c.locator("div").first().boundingBox())!;
+    await page.mouse.move(box.x + 200, box.y + 150);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 202, box.y + 151);      // 2px: a hand tremor
+    await page.mouse.up();
+
+    // Nothing drawn, but the first point is now anchored and the hint says so.
+    await expect(c.getByRole("button", { name: "Undo last drawing" })).toHaveCount(0);
+    await expect(c.getByText(/Click the second point/)).toBeVisible();
   });
 
   test("undo and delete only appear once something is drawn", async ({ mount, page }) => {

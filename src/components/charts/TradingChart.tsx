@@ -254,6 +254,8 @@ export const TradingChart = forwardRef<
   const nextId     = useRef(1);
   /** Chart objects currently on screen, keyed by drawing id, so a rebuild can clean up. */
   const paintedRef = useRef<Map<number, { series: ISeriesApi<"Line">[]; lines: any[] }>>(new Map());
+  /** The dashed shape shown while the pointer is still down. */
+  const previewRef = useRef<ISeriesApi<"Line"> | null>(null);
 
   // ── Candlestick patterns & market outlook ──
   const barsRef = useRef<CandleBar[]>([]);
@@ -330,45 +332,147 @@ export const TradingChart = forwardRef<
       setHoveredPattern(hit ? { hit, x, y } : null);
     });
 
-    // Drawing tools. Reads the active tool from a ref so this binds once.
-    chart.subscribeClick((param) => {
-      const t = toolRef.current;
-      if (t === "cursor" || !param.point || param.time == null || !candleRef.current) return;
-      const raw = candleRef.current.coordinateToPrice(param.point.y);
-      if (raw == null) return;
-      const time = param.time as number;
-      // The magnet pulls the click onto the bar's own open/high/low/close, so a line drawn off
-      // a wick sits on the wick rather than three ticks away from it.
+    return () => { ro.disconnect(); chart.remove(); };
+  }, []);
+
+  /**
+   * Press, drag, release — the way every charting tool works, with a live preview under the
+   * cursor. A two-click flow made you guess where the line would land before you saw it; here
+   * you see the shape while you are still holding it.
+   *
+   * A press that never moves still counts as a click, so the one-point tools (horizontal,
+   * vertical, note) work with a tap and two-point tools keep a click-click fallback.
+   */
+  useEffect(() => {
+    const el = containerRef.current;
+    const chart = chartRef.current;
+    const series = candleRef.current;
+    if (!el || !chart || !series) return;
+
+    /** Screen pixels → a point on the chart, with the magnet applied. */
+    const toPoint = (clientX: number, clientY: number): Point | null => {
+      const rect = el.getBoundingClientRect();
+      const t = chart.timeScale().coordinateToTime(clientX - rect.left);
+      const raw = series.coordinateToPrice(clientY - rect.top);
+      if (t == null || raw == null) return null;
+      const time = t as number;
       const price = magnetRef.current
         ? snapToBar(raw, barsRef.current.find(b => b.time === time))
         : raw;
-      const at: Point = { time, price };
+      return { time, price };
+    };
 
-      const add = (d: Omit<Drawing, "id"> ) =>
-        setDrawings(list => [...list, { ...d, id: nextId.current++ } as Drawing]);
+    const add = (d: Omit<Drawing, "id">) =>
+      setDrawings(list => [...list, { ...d, id: nextId.current++ } as Drawing]);
 
-      if (t === "hline") { add({ kind: "hline", price } as any); }
-      else if (t === "vline") { add({ kind: "vline", time } as any); }
-      else if (t === "text") {
-        const text = window.prompt("Note for this point on the chart:")?.trim();
-        if (text) add({ kind: "text", at, text } as any);
+    let anchor: Point | null = null;
+    let startPx = { x: 0, y: 0 };
+    let dragging = false;
+    let frame = 0;
+
+    /** The shape being dragged, drawn on a scratch series and thrown away on release. */
+    const showPreview = (a: Point, b: Point, tool: Tool) => {
+      if (!previewRef.current) {
+        previewRef.current = chart.addSeries(LineSeries, {
+          color: "#f59e0b", lineWidth: 2, lineStyle: 2,
+          priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+        }, 0);
       }
-      else if (TWO_CLICK.includes(t)) {
-        // First click anchors, second completes. Measure reports instead of drawing.
-        const first = pendingRef.current;
-        if (!first) { pendingRef.current = at; setPending(at); return; }
-        pendingRef.current = null;
-        setPending(null);
-        if (t === "measure") setMeasured(measure(first, at));
-        else add({ kind: t, a: first, b: at } as any);
+      const last = barsRef.current.at(-1)?.time ?? b.time;
+      previewRef.current.setData(
+        (tool === "ray" ? rayData(a, b, last) : trendData(a, b)) as any,
+      );
+    };
+    const dropPreview = () => {
+      if (!previewRef.current) return;
+      try { chart.removeSeries(previewRef.current); } catch { /* already gone */ }
+      previewRef.current = null;
+    };
+
+    const onDown = (e: PointerEvent) => {
+      const t = toolRef.current;
+      if (t === "cursor" || e.button !== 0) return;
+      const p = toPoint(e.clientX, e.clientY);
+      if (!p) return;
+      anchor = p;
+      startPx = { x: e.clientX, y: e.clientY };
+      dragging = false;
+      el.setPointerCapture(e.pointerId);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!anchor) return;
+      const moved = Math.hypot(e.clientX - startPx.x, e.clientY - startPx.y);
+      if (moved < 4) return;              // a hand tremor is not a drag
+      dragging = true;
+      const t = toolRef.current;
+      if (!TWO_CLICK.includes(t)) return; // one-point tools have nothing to preview
+      // One preview per frame: pointermove fires far faster than the chart can redraw.
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const p = toPoint(e.clientX, e.clientY);
+        if (anchor && p) showPreview(anchor, p, t);
+      });
+    };
+
+    const onUp = (e: PointerEvent) => {
+      const t = toolRef.current;
+      const from = anchor;
+      anchor = null;
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      dropPreview();
+      try { el.releasePointerCapture(e.pointerId); } catch { /* never captured */ }
+      if (t === "cursor" || !from) return;
+
+      const to = toPoint(e.clientX, e.clientY);
+
+      if (!dragging) {
+        // A tap. One-point tools fire; two-point tools fall back to click-anchor-click.
+        if (t === "hline") add({ kind: "hline", price: from.price } as any);
+        else if (t === "vline") add({ kind: "vline", time: from.time } as any);
+        else if (t === "text") {
+          const text = window.prompt("Note for this point on the chart:")?.trim();
+          if (text) add({ kind: "text", at: from, text } as any);
+        } else {
+          const first = pendingRef.current;
+          if (!first) { pendingRef.current = from; setPending(from); return; }
+          pendingRef.current = null;
+          setPending(null);
+          if (t === "measure") setMeasured(measure(first, from));
+          else add({ kind: t, a: first, b: from } as any);
+        }
+        return;
       }
 
-      // Stay on the tool: drawing three lines should not mean three trips to the rail.
-      if (t !== "measure") setMeasured(null);
-    });
+      if (!to || !TWO_CLICK.includes(t)) return;
+      pendingRef.current = null;
+      setPending(null);
+      if (t === "measure") setMeasured(measure(from, to));
+      else add({ kind: t, a: from, b: to } as any);
+    };
 
-    return () => { ro.disconnect(); chart.remove(); };
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      dropPreview();
+    };
   }, []);
+
+  // A drag has to mean one thing at a time: with a tool selected it draws, so the chart must
+  // stop panning under it.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const idle = tool === "cursor";
+    chart.applyOptions({ handleScroll: idle, handleScale: idle });
+  }, [tool]);
 
   const clearDrawings = useCallback(() => {
     setDrawings([]);
@@ -1588,7 +1692,12 @@ export const TradingChart = forwardRef<
             ) : pending ? (
               <span>Click the second point{tool === "fib" ? " (the other end of the move)" : ""} — Esc to cancel</span>
             ) : (
-              <span>{tool === "text" ? "Click a point to add a note" : "Click on the chart to draw"}</span>
+              <span>
+                {tool === "text"  ? "Click a point to add a note"
+                 : tool === "hline" ? "Click a price to draw the line"
+                 : tool === "vline" ? "Click a bar to mark it"
+                 : "Drag across the chart to draw — or click both ends"}
+              </span>
             )}
           </div>
         )}
