@@ -50,7 +50,7 @@ test.describe("OrderBook", () => {
     await expect(c).toContainText("64,778");     // best bid
     await expect(c).toContainText("64,779");     // best ask
     await expect(c).toContainText("spread 1.00");
-    await expect(c).toContainText("live");
+    await expect(c).toContainText("● live");
   });
 
   test("totals cumulate away from the spread on both sides", async ({ mount, page }) => {
@@ -89,5 +89,25 @@ test.describe("OrderBook", () => {
     await c.update(<OrderBook symbol="^NSEI" />);
     await expect(c).toContainText("No depth feed");
     await expect(c).not.toContainText("64,778");
+  });
+
+  test("side is legible without colour", async ({ mount, page }) => {
+    // ~8% of men cannot separate the bull green from the bear red, so every priced row
+    // carries a glyph and a screen-reader label as well as the colour.
+    await stubExchange(page, SNAPSHOT);
+    const c = await mount(<OrderBook symbol="BTC-USD" />);
+
+    await expect(c.getByRole("button", { name: /bid 64,778/ })).toBeVisible();
+    await expect(c.getByRole("button", { name: /ask 64,779/ })).toBeVisible();
+    await expect(c.getByText("▲", { exact: false }).first()).toBeVisible();
+    await expect(c.getByText("▼", { exact: false }).first()).toBeVisible();
+  });
+
+  test("a book that stops ticking says so instead of looking live", async ({ mount, page }) => {
+    // The dangerous state is socket-open-but-silent: it used to keep reading "live".
+    await stubExchange(page, SNAPSHOT);
+    const c = await mount(<OrderBook symbol="BTC-USD" />);
+    await expect(c).toContainText("● live");
+    await expect(c).toContainText("stale — no updates", { timeout: 12_000 });
   });
 });

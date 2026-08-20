@@ -4,6 +4,7 @@ import { api, type PaperMargin } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { HoldToConfirm } from "./HoldToConfirm";
 
 const LEVERAGES = [1, 2, 3, 5, 10, 20];
 const PRESETS   = [10, 25, 50, 75, 100];
@@ -35,6 +36,8 @@ export function OrderTicket({
   const [margin,   setMargin]   = useState<PaperMargin | null>(null);
   const [held,     setHeld]     = useState(0);
   const [busy,     setBusy]     = useState(false);
+  // Orders go through a review step: nothing is sent from the ticket itself.
+  const [review,   setReview]   = useState(false);
 
   const loadMargin = useCallback(async () => {
     try { setMargin(await api.paperMargin()); } catch { /* panel still works without it */ }
@@ -69,9 +72,14 @@ export function OrderTicket({
     setQty(String(Math.max(1, Math.floor(affordable))));
   };
 
-  const place = async () => {
+  /** Ticket → review. Validation lives here so the review screen only ever shows a real order. */
+  const startReview = () => {
     if (qtyNum < 1) { toast.error("Enter a quantity"); return; }
     if (type === "LIMIT" && !Number(limit)) { toast.error("Enter a limit price"); return; }
+    setReview(true);
+  };
+
+  const place = async () => {
     setBusy(true);
     try {
       const res = await api.paperManualOrder({
@@ -87,6 +95,7 @@ export function OrderTicket({
       });
       toast.success(res.message);
       setQty("");
+      setReview(false);
       loadMargin();
       onPlaced?.();
     } catch (e) {
@@ -97,6 +106,68 @@ export function OrderTicket({
   };
 
   const field = "w-full bg-surface border border-border rounded-lg px-3 py-2 text-sm font-mono text-text-primary focus:outline-none focus:border-accent";
+  const money = (v: number) =>
+    v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  if (review) {
+    const buy = side === "BUY";
+    const row = (k: string, v: string, tone?: string) => (
+      <div className="flex justify-between gap-3 py-1 border-b border-border-faint last:border-0">
+        <span className="text-text-secondary">{k}</span>
+        <span className={cn("font-mono text-text-primary", tone)}>{v}</span>
+      </div>
+    );
+
+    return (
+      <div className="flex flex-col gap-3 p-3" role="group" aria-label="Confirm order">
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Review order</h3>
+          <p className="text-xs text-text-secondary mt-0.5">
+            Check it, then hold the button to send. Nothing is placed until you do.
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-border bg-surface p-3 text-xs">
+          {row("Action", `${buy ? "Buy / Long" : "Sell / Close long"} ${symbol}`,
+               buy ? "text-bull" : "text-bear")}
+          {row("Quantity", String(qtyNum))}
+          {row("Order type", type === "LIMIT" ? `Limit at ${money(Number(limit))}` : "Market (fills now)")}
+          {row("Est. price", entry ? money(entry) : "market")}
+          {row("Position value", money(entry * qtyNum))}
+          {leverage > 1 && row("Leverage", `${leverage}x`, "text-accent")}
+          {row("Margin required", money(funds), funds > available ? "text-bear" : undefined)}
+          {row("Margin after", money(Math.max(available - funds, 0)))}
+          {bracket && Number(sl)    ? row("Stop loss",     `${sl}%`,    "text-bear") : null}
+          {bracket && Number(tp)    ? row("Take profit",   `${tp}%`,    "text-bull") : null}
+          {bracket && Number(trail) ? row("Trailing stop", `${trail}%`, "text-bear") : null}
+        </div>
+
+        {funds > available && (
+          <p className="text-xs text-bear">
+            This needs more margin than you have — the engine will refuse it.
+          </p>
+        )}
+
+        {leverage > 1 && (
+          <p className="text-xs text-text-secondary leading-relaxed">
+            At {leverage}x, a {(100 / leverage).toFixed(1)}% move against you wipes out the
+            margin on this position. Leverage multiplies losses exactly as it multiplies gains.
+          </p>
+        )}
+
+        <HoldToConfirm
+          label={busy ? "Placing…" : `Hold to ${buy ? "buy" : "sell"}`}
+          disabled={busy}
+          onConfirm={place}
+          className={buy ? "bg-bull hover:bg-bull/90" : "bg-bear hover:bg-bear/90"}
+        />
+
+        <Button variant="ghost" size="sm" onClick={() => setReview(false)} className="w-full justify-center">
+          Back to ticket
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3 p-3">
@@ -228,11 +299,11 @@ export function OrderTicket({
       <Button
         variant="primary"
         disabled={busy}
-        onClick={place}
+        onClick={startReview}
         className={cn("w-full justify-center py-2.5",
           side === "BUY" ? "!bg-bull hover:!bg-bull/90" : "!bg-bear hover:!bg-bear/90")}
       >
-        {busy ? "Placing…" : side === "BUY" ? "Buy" : "Sell"}
+        {side === "BUY" ? "Review buy" : "Review sell"}
       </Button>
 
       {side === "SELL" && (

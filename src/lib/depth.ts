@@ -56,6 +56,9 @@ export function subscribeDepth(
     ws.onmessage = (ev) => {
       try {
         const { stream, data } = JSON.parse(ev.data);
+        // An open socket is not the same as a moving market: exchanges keep connections up
+        // through outages. The caller times the gap between frames to tell the difference.
+        onStatus?.(true);
         if (stream.endsWith("@trade")) {
           onTrade({ price: +data.p, size: +data.q, ts: data.T, buyerMaker: data.m });
         } else {

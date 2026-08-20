@@ -4,6 +4,9 @@ import { subscribeDepth, cumulative, binanceSymbol, type Book, type Trade } from
 import { cn } from "@/lib/utils";
 
 const ROWS = 12;
+// A book that has not ticked for this long is shown as stale rather than live. Binance's
+// depth stream sends every 100ms, so seconds of silence means something is wrong.
+const STALE_AFTER_MS = 4_000;
 
 /** Depth ladder + trade tape. Click a price to load it into the order ticket. */
 export function OrderBook({
@@ -16,6 +19,8 @@ export function OrderBook({
   const [book,   setBook]   = useState<Book>({ bids: [], asks: [] });
   const [trades, setTrades] = useState<Trade[]>([]);
   const [live,   setLive]   = useState(false);
+  const [stale,  setStale]  = useState(false);
+  const lastFrame = useRef(0);
   // The tape arrives one trade at a time and can burst — buffering in a ref and flushing on a
   // timer keeps a busy market from queueing hundreds of renders a second.
   const buffer = useRef<Trade[]>([]);
@@ -24,7 +29,18 @@ export function OrderBook({
     setBook({ bids: [], asks: [] });
     setTrades([]);
     buffer.current = [];
-    const stop = subscribeDepth(symbol, setBook, t => { buffer.current.unshift(t); }, setLive);
+    lastFrame.current = 0;
+    setStale(false);
+    const seen = () => { lastFrame.current = Date.now(); };
+    const stop = subscribeDepth(
+      symbol,
+      b => { seen(); setBook(b); },
+      t => { seen(); buffer.current.unshift(t); },
+      ok => { setLive(ok); if (!ok) lastFrame.current = 0; },
+    );
+    const watchdog = setInterval(() => {
+      setStale(Boolean(lastFrame.current) && Date.now() - lastFrame.current > STALE_AFTER_MS);
+    }, 1_000);
     const flush = setInterval(() => {
       if (!buffer.current.length) return;
       // Take the batch out of the ref BEFORE handing it to setState. A state updater runs
@@ -34,7 +50,7 @@ export function OrderBook({
       buffer.current = [];
       setTrades(prev => [...batch, ...prev].slice(0, 30));
     }, 400);
-    return () => { stop(); clearInterval(flush); };
+    return () => { stop(); clearInterval(flush); clearInterval(watchdog); };
   }, [symbol]);
 
   if (!binanceSymbol(symbol)) {
@@ -71,7 +87,11 @@ export function OrderBook({
         className={cn("absolute inset-y-0 right-0", side === "bid" ? "bg-bull/10" : "bg-bear/10")}
         style={{ width: `${(total / maxTotal) * 100}%` }}
       />
+      {/* Colour alone fails the ~8% of men with red/green colour blindness, so the side is
+          spelled out with a glyph too. */}
       <span className={cn("relative text-left", side === "bid" ? "text-bull" : "text-bear")}>
+        <span aria-hidden="true" className="mr-1">{side === "bid" ? "▲" : "▼"}</span>
+        <span className="sr-only">{side === "bid" ? "bid" : "ask"} </span>
         {price.toLocaleString(undefined, { maximumFractionDigits: 2 })}
       </span>
       <span className="relative text-right text-text-primary">{size.toFixed(3)}</span>
@@ -83,8 +103,11 @@ export function OrderBook({
     <div className="flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between px-3 py-2 border-b border-border">
         <span className="text-sm font-semibold text-text-primary">Order Book</span>
-        <span className={cn("text-[11px] font-medium", live ? "text-bull" : "text-text-muted")}>
-          {live ? "live" : "connecting…"}
+        {/* Three states, not two: connected-and-ticking, connected-but-silent, and not
+            connected. A frozen book that still says "live" is the dangerous one. */}
+        <span className={cn("text-[11px] font-medium",
+          stale ? "text-warning" : live ? "text-bull" : "text-text-muted")}>
+          {stale ? "⏸ stale — no updates" : live ? "● live" : "connecting…"}
         </span>
       </div>
 
@@ -98,6 +121,7 @@ export function OrderBook({
         <div className="flex items-baseline justify-between px-3 py-2 border-y border-border bg-surface/60">
           <span className={cn("text-base font-mono font-bold",
             last?.buyerMaker ? "text-bear" : "text-bull")}>
+            {last && <span aria-hidden="true" className="mr-1">{last.buyerMaker ? "↓" : "↑"}</span>}
             {last ? last.price.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "—"}
           </span>
           {spread !== null && (
@@ -120,6 +144,8 @@ export function OrderBook({
             <div key={`${t.ts}-${i}`} className="grid grid-cols-3 gap-2 px-3 py-[3px] text-xs font-mono">
               {/* buyerMaker means the buyer was resting, so the aggressor sold — a down-tick. */}
               <span className={t.buyerMaker ? "text-bear" : "text-bull"}>
+                <span aria-hidden="true" className="mr-1">{t.buyerMaker ? "↓" : "↑"}</span>
+                <span className="sr-only">{t.buyerMaker ? "sell" : "buy"} </span>
                 {t.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}
               </span>
               <span className="text-right text-text-primary">{t.size.toFixed(3)}</span>

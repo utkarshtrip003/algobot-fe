@@ -46,7 +46,8 @@ test.describe("TerminalTour", () => {
 
     await c.getByRole("button", { name: "Next" }).click();
     await expect(c).toContainText("ticket places the order");
-    await expect(c).toContainText("Leverage multiplies both directions");
+    await expect(c).toContainText("hold the confirm button");
+    await expect(c).toContainText("Leverage multiplies");
     await expect(c).toContainText("cannot go short");
 
     await c.getByRole("button", { name: "Next" }).click();

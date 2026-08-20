@@ -86,7 +86,8 @@ const STEPS: Step[] = [
       "Add TP/SL to set a take-profit and stop-loss the moment you enter. The percentage " +
       "buttons size the order off your available margin.",
     caution:
-      "Leverage multiplies both directions. Selling closes a long — this simulator cannot go short.",
+      "Nothing is sent until you review it and hold the confirm button. Leverage multiplies "
+      + "both directions. Selling closes a long — this simulator cannot go short.",
   },
   {
     icon: PencilRuler,

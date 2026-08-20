@@ -24,6 +24,18 @@ import { PositionsPanel } from "../src/components/trade/PositionsPanel";
  */
 
 const BACKEND = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
+
+/** Ticket → review → hold, the way a person places an order. */
+async function send(c: import("@playwright/test").Locator, side: "buy" | "sell" = "buy") {
+  await c.getByRole("button", { name: side === "buy" ? "Review buy" : "Review sell" }).click();
+  const confirm = c.getByRole("button", { name: new RegExp(`Hold to ${side}`) });
+  const box = (await confirm.boundingBox())!;
+  const page = confirm.page();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1_000);
+  await page.mouse.up();
+}
 // What the component test build compiles NEXT_PUBLIC_API_BASE_URL to (playwright-ct.config.ts).
 const COMPILED_BASE = "http://localhost:9999";
 
@@ -110,7 +122,7 @@ test.describe("terminal against the live backend", () => {
   test("a market order fills and shows up as a position in the rail", async ({ mount }) => {
     const c = await mount(terminal());
     await c.getByLabel("Quantity").fill("1");
-    await c.getByRole("button", { name: "Buy", exact: true }).click();
+    await send(c);
 
     // The position exists only if the order really went through the engine.
     await expect(c.locator("td", { hasText: SYMBOL }).first()).toBeVisible({ timeout: 20_000 });
@@ -123,7 +135,7 @@ test.describe("terminal against the live backend", () => {
     // Far below any real price, so it cannot fill during the test.
     await c.getByLabel("Limit price").fill("1");
     await c.getByLabel("Quantity").fill("1");
-    await c.getByRole("button", { name: "Buy", exact: true }).click();
+    await send(c);
 
     await c.getByRole("button", { name: "Open Orders" }).click();
     await expect(c.locator("td", { hasText: SYMBOL }).first()).toBeVisible({ timeout: 20_000 });
@@ -138,7 +150,7 @@ test.describe("terminal against the live backend", () => {
     await c.getByRole("button", { name: /Add TP\/SL/ }).click();
     await c.getByPlaceholder("2").fill("5");
     await c.getByPlaceholder("4").fill("10");
-    await c.getByRole("button", { name: "Buy", exact: true }).click();
+    await send(c);
 
     await c.getByRole("button", { name: "Stop Orders" }).click();
     // The backend turns the percentages into prices — proof the rules reached the broker.
@@ -151,7 +163,7 @@ test.describe("terminal against the live backend", () => {
     await c.getByLabel("Quantity").fill("1");
     await c.getByRole("button", { name: /Add TP\/SL/ }).click();
     await c.getByLabel("Trailing stop percent").fill("3");
-    await c.getByRole("button", { name: "Buy", exact: true }).click();
+    await send(c);
 
     await c.getByRole("button", { name: "Stop Orders" }).click();
     // The rail reads the rule back from the engine, so seeing 3% proves the round trip.
@@ -162,17 +174,18 @@ test.describe("terminal against the live backend", () => {
     const c = await mount(terminal("ZZZZ-NOT-HELD"));
     await c.getByRole("button", { name: "Sell | Short" }).click();
     await c.getByLabel("Quantity").fill("1");
-    await c.getByRole("button", { name: "Sell", exact: true }).click();
+    await send(c, "sell");
 
-    // The ticket must not clear the quantity, because clearing signals a successful placement.
+    // A refusal keeps the review open — clearing the ticket would read as a successful send.
+    await expect(c.getByRole("button", { name: /Hold to sell/ })).toBeEnabled();
+    await c.getByRole("button", { name: "Back to ticket" }).click();
     await expect(c.getByLabel("Quantity")).toHaveValue("1");
-    await expect(c.getByRole("button", { name: "Sell", exact: true })).toBeEnabled();
   });
 
   test("closing from the rail removes the position and releases its margin", async ({ mount }) => {
     const c = await mount(terminal());
     await c.getByLabel("Quantity").fill("1");
-    await c.getByRole("button", { name: "Buy", exact: true }).click();
+    await send(c);
 
     await expect(c.locator("td", { hasText: SYMBOL }).first()).toBeVisible({ timeout: 20_000 });
     await c.getByRole("button", { name: "Close" }).click();
