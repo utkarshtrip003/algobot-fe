@@ -71,3 +71,22 @@ the backend behind them by the 31 pytest tests in the algo-bot repo.
 
 The config runs `next dev` on port 3100 to avoid colliding with a dev server you already have
 on 3000. `reuseExistingServer` is on outside CI, so an already-running 3100 is reused.
+
+## Signed-in tests
+
+`signed-in.ui.spec.ts` drives the authenticated app — the dashboard, the trading terminal, the
+walkthrough — through a real browser. It needs an email/password user, because Google OAuth
+cannot be automated:
+
+1. Supabase dashboard → **Authentication → Users → Add user**, tick **Auto Confirm User**.
+2. Put the credentials in `.env.local` (already git-ignored):
+
+   ```
+   E2E_EMAIL=you+e2e@example.com
+   E2E_PASSWORD=…
+   ```
+
+`playwright.config.ts` reads that file, and every test in the spec skips when the variables are
+missing — so the suite still passes on a machine with no test account.
+
+Use a throwaway account. These tests sign in for real and touch real app state.

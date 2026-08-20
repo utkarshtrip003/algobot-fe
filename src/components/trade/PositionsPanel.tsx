@@ -52,7 +52,7 @@ export function PositionsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
 
   // Stop Orders are the SL/TP levels riding on open positions — the paper broker holds them
   // per position rather than as separate orders, so they're derived here, not fetched.
-  const stops = positions.filter(p => p.stop_loss_price || p.take_profit_price);
+  const stops = positions.filter(p => p.stop_loss_price || p.take_profit_price || p.trailing_stop_pct);
   const fills = orders.filter(o => o.status.toLowerCase() === "filled");
 
   const th = "px-3 py-1.5 text-left text-[11px] font-medium text-text-secondary";
@@ -124,7 +124,7 @@ export function PositionsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
         {tab === "Stop Orders" && (stops.length ? (
           <table className="w-full">
             <thead><tr>
-              {["Symbol", "Qty", "Stop loss", "Take profit"].map(h => <th key={h} className={th}>{h}</th>)}
+              {["Symbol", "Qty", "Stop loss", "Take profit", "Trailing"].map(h => <th key={h} className={th}>{h}</th>)}
             </tr></thead>
             <tbody>
               {stops.map(p => (
@@ -133,6 +133,7 @@ export function PositionsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
                   <td className={td}>{p.qty}</td>
                   <td className={cn(td, "text-bear")}>{p.stop_loss_price ?? "—"}</td>
                   <td className={cn(td, "text-bull")}>{p.take_profit_price ?? "—"}</td>
+                  <td className={td}>{p.trailing_stop_pct ? `${p.trailing_stop_pct}%` : "—"}</td>
                 </tr>
               ))}
             </tbody>

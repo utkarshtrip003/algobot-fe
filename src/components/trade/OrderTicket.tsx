@@ -31,6 +31,7 @@ export function OrderTicket({
   const [bracket,  setBracket]  = useState(false);
   const [sl,       setSl]       = useState("");
   const [tp,       setTp]       = useState("");
+  const [trail,    setTrail]    = useState("");
   const [margin,   setMargin]   = useState<PaperMargin | null>(null);
   const [held,     setHeld]     = useState(0);
   const [busy,     setBusy]     = useState(false);
@@ -82,6 +83,7 @@ export function OrderTicket({
         leverage,
         ...(bracket && Number(sl) ? { stop_loss_pct: Number(sl) } : {}),
         ...(bracket && Number(tp) ? { take_profit_pct: Number(tp) } : {}),
+        ...(bracket && Number(trail) ? { trailing_stop_pct: Number(trail) } : {}),
       });
       toast.success(res.message);
       setQty("");
@@ -114,9 +116,10 @@ export function OrderTicket({
 
       {/* Leverage */}
       <label className="flex items-center justify-between gap-2 bg-surface border border-border rounded-lg px-3 py-2">
-        <span className="text-sm font-semibold text-text-primary">Leverage</span>
+        <span className="text-sm font-semibold text-text-primary" id="lev-label">Leverage</span>
         <select
           value={leverage}
+          aria-labelledby="lev-label"
           onChange={e => setLeverage(Number(e.target.value))}
           className="bg-transparent text-accent text-sm font-semibold focus:outline-none"
         >
@@ -141,6 +144,7 @@ export function OrderTicket({
           <span className="text-xs text-text-secondary">Limit price</span>
           <input
             className={cn(field, "mt-1")}
+            aria-label="Limit price"
             inputMode="decimal"
             value={limit}
             onChange={e => setLimit(e.target.value)}
@@ -154,6 +158,7 @@ export function OrderTicket({
         <span className="text-xs text-text-secondary">Quantity</span>
         <input
           className={cn(field, "mt-1")}
+          aria-label="Quantity"
           inputMode="numeric"
           value={qty}
           onChange={e => setQty(e.target.value.replace(/[^0-9]/g, ""))}
@@ -191,6 +196,15 @@ export function OrderTicket({
               <input className={cn(field, "mt-1")} inputMode="decimal" value={tp}
                 onChange={e => setTp(e.target.value)} placeholder="4" />
             </label>
+            <label className="text-xs text-text-secondary col-span-2">
+              Trailing stop %
+              <input className={cn(field, "mt-1")} inputMode="decimal" value={trail}
+                onChange={e => setTrail(e.target.value)} placeholder="off"
+                aria-label="Trailing stop percent" />
+              <span className="mt-1 block text-[11px] text-text-muted leading-relaxed">
+                Follows the price up and closes the trade if it gives back this much of its best level.
+              </span>
+            </label>
           </div>
         )}
       </div>
@@ -200,13 +214,13 @@ export function OrderTicket({
         <div className="flex justify-between">
           <span className="text-text-secondary">Funds req.</span>
           <span className={cn("font-mono", funds > available ? "text-bear" : "text-text-primary")}>
-            {funds.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            {funds.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
         </div>
         <div className="flex justify-between">
           <span className="text-text-secondary">Available margin</span>
           <span className="font-mono text-text-primary">
-            {available.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            {available.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
         </div>
       </div>

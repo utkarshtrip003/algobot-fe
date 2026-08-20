@@ -1,0 +1,139 @@
+import { expect, test } from "@playwright/experimental-ct-react";
+import type { Page } from "@playwright/test";
+import { TradingChart } from "../src/components/charts/TradingChart";
+
+/**
+ * The chart's own controls, driven against stubbed market data.
+ *
+ * These cover the buttons that change what the user sees or spends: Patterns (free, local),
+ * AI Watch (one Anthropic call per new pattern) and the drawing tools. The chart canvas
+ * itself is lightweight-charts' problem; what's tested here is our wiring around it.
+ */
+
+const API = "http://localhost:9999";
+
+/** A rising series ending in a hammer, so the detector has something to mark. */
+function bars() {
+  const out = [];
+  const start = 1_700_000_000;
+  for (let i = 0; i < 60; i++) {
+    const base = 100 + i * 0.1;
+    out.push({ time: start + i * 300, open: base, high: base + 0.8, low: base - 0.8,
+               close: base + 0.5, volume: 1000 });
+  }
+  const last = out[out.length - 1];
+  // Long lower wick, tiny body on top — a Hammer on the newest bar.
+  out.push({ time: last.time + 300, open: 106, high: 106.4, low: 100, close: 106.2, volume: 2000 });
+  return out;
+}
+
+async function stubMarket(page: Page) {
+  await page.route(`${API}/market-data/candles**`, r => r.fulfill({ json: bars() }));
+  await page.route(`${API}/market-data/quote**`, r => r.fulfill({
+    json: { symbol: "BTC-USD", price: 106.2, change: 1.2, change_pct: 1.1,
+            day_high: 107, day_low: 99, prev_close: 105 },
+  }));
+  await page.route(`${API}/strategies`, r => r.fulfill({ json: [] }));
+}
+
+const chart = () => (
+  <div style={{ width: 900, height: 500 }}>
+    <TradingChart defaultSymbol="BTC-USD" />
+  </div>
+);
+
+test.describe("TradingChart controls", () => {
+  test("Patterns marks the chart and opens the outlook banner", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+
+    await c.getByRole("button", { name: "Patterns" }).click();
+
+    // The outlook banner is the visible proof detection ran over the loaded bars.
+    await expect(c).toContainText(/Leaning up|Leaning down|Sideways/);
+    await expect(c).toContainText("20-bar average");
+    await expect(c).toContainText("Not a prediction");
+  });
+
+  test("Patterns toggles off again and takes the banner with it", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+
+    await c.getByRole("button", { name: "Patterns" }).click();
+    await expect(c).toContainText("pattern");
+    await c.getByRole("button", { name: "Patterns" }).click();
+    await expect(c).not.toContainText("20-bar average");
+  });
+
+  test("AI Watch asks Claude once for the pattern on the newest bar", async ({ mount, page }) => {
+    await stubMarket(page);
+    const asked: string[] = [];
+    await page.route(`${API}/market-data/ai-watch**`, async r => {
+      asked.push(new URL(r.request().url()).searchParams.get("pattern") ?? "");
+      await r.fulfill({
+        json: { bias: "up", headline: "Buyers defended the low", note: "A hammer after a push down.",
+                invalidation: 99.5, current_price: 106.2, symbol: "BTC-USD",
+                timeframe: "5m", pattern: "Hammer" },
+      });
+    });
+
+    const c = await mount(chart());
+    await c.getByRole("button", { name: "AI Watch" }).click();
+
+    await expect.poll(() => asked).toEqual(["Hammer"]);
+    await expect(c).toContainText("Buyers defended the low");
+    await expect(c).toContainText("Wrong if price closes past");
+    await expect(c).toContainText("1/20 AI reads used");
+  });
+
+  test("AI Watch turns Patterns on with it — watching without markers is confusing", async ({ mount, page }) => {
+    await stubMarket(page);
+    await page.route(`${API}/market-data/ai-watch**`, r => r.fulfill({ status: 503, json: { detail: "nope" } }));
+
+    const c = await mount(chart());
+    await c.getByRole("button", { name: "AI Watch" }).click();
+    await expect(c).toContainText("20-bar average");      // the Patterns banner
+  });
+
+  test("a failed AI read leaves the chart alone rather than breaking it", async ({ mount, page }) => {
+    await stubMarket(page);
+    await page.route(`${API}/market-data/ai-watch**`, r => r.fulfill({ status: 503, json: { detail: "unavailable" } }));
+
+    const c = await mount(chart());
+    await c.getByRole("button", { name: "AI Watch" }).click();
+
+    // The read failed, so no quota is consumed and the local patterns still stand.
+    await expect(c).toContainText("0/20 AI reads used");
+    await expect(c).toContainText(/Leaning|Sideways/);
+  });
+
+  test("turning Patterns off stops the AI watch too", async ({ mount, page }) => {
+    await stubMarket(page);
+    await page.route(`${API}/market-data/ai-watch**`, r => r.fulfill({ status: 503, json: { detail: "x" } }));
+
+    const c = await mount(chart());
+    await c.getByRole("button", { name: "AI Watch" }).click();
+    await expect(c).toContainText("AI reads used");
+    await c.getByRole("button", { name: "Patterns" }).click();
+    await expect(c).not.toContainText("AI reads used");
+  });
+
+  test("drawing tools select one at a time", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+
+    const hline = c.getByTitle("Horizontal line — click a price");
+    const trend = c.getByTitle("Trendline — click two points");
+
+    await hline.click();
+    await expect(hline).toHaveClass(/bg-accent/);
+    await trend.click();
+    await expect(trend).toHaveClass(/bg-accent/);
+    await expect(hline).not.toHaveClass(/bg-accent/);
+
+    // Clicking the active tool again releases it.
+    await trend.click();
+    await expect(trend).not.toHaveClass(/bg-accent/);
+    await expect(c.getByTitle("Move / no tool")).toHaveClass(/bg-accent/);
+  });
+});

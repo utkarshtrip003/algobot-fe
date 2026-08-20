@@ -55,6 +55,116 @@ test.describe("endpoints that cost money require auth", () => {
   });
 });
 
+test.describe("paper trading contract", () => {
+  // The paper broker is a single process-wide account, so these must not race each other.
+  test.describe.configure({ mode: "serial" });
+
+  // The trading terminal reads these on every render; a shape change here empties the panel
+  // silently rather than erroring.
+  test("margin reports capital, used and available", async () => {
+    const res = await ctx.get("/paper/margin");
+    expect(res.ok()).toBeTruthy();
+    const m = await res.json();
+    expect(m).toMatchObject({
+      capital: expect.any(Number), used: expect.any(Number), available: expect.any(Number),
+    });
+    expect(m.used).toBeLessThanOrEqual(m.capital);
+  });
+
+  test("open orders return the fields the Open Orders tab renders", async () => {
+    const res = await ctx.get("/paper/open-orders");
+    expect(res.ok()).toBeTruthy();
+    const orders = await res.json();
+    expect(Array.isArray(orders)).toBeTruthy();
+    for (const o of orders) {
+      expect(o).toMatchObject({
+        id: expect.any(String), symbol: expect.any(String),
+        side: expect.stringMatching(/^(BUY|SELL)$/), qty: expect.any(Number),
+      });
+    }
+  });
+
+  test("a sell with no position is refused rather than reported as filled", async () => {
+    // The dangerous failure: a 200 here means the UI tells the user they are short when
+    // nothing happened. Long-only simulator, so this must be a 4xx.
+    const res = await ctx.post("/paper/order", {
+      data: { symbol: "NO-SUCH-POSITION-XYZ", side: "SELL", qty: 1 },
+    });
+    expect(res.status(), "naked sell must not report a fill").toBeGreaterThanOrEqual(400);
+  });
+
+  test("a limit order without a price is refused", async () => {
+    const res = await ctx.post("/paper/order", {
+      data: { symbol: "BTC-USD", side: "BUY", qty: 1, order_type: "LIMIT" },
+    });
+    expect(res.status()).toBe(400);
+    expect((await res.json()).detail).toContain("limit price");
+  });
+
+  test("closing a position reports profit and loss, not the exit price", async () => {
+    // Regression: the endpoint returned order.price, so closing Bitcoin a few rupees down
+    // reported a 68,000 profit.
+    const placed = await ctx.post("/paper/order", {
+      data: { symbol: "BTC-USD", side: "BUY", qty: 1 },
+    });
+    test.skip(!placed.ok(), "could not open a position to close");
+    const entry = (await placed.json()).order.price as number;
+
+    const closed = await ctx.post("/paper/close/BTC-USD");
+    expect(closed.ok()).toBeTruthy();
+    const { pnl } = await closed.json();
+    // A round-trip within a second moves pennies, never the whole notional.
+    expect(Math.abs(pnl)).toBeLessThan(entry * 0.05);
+  });
+
+  test("cancelling an unknown order 404s instead of pretending", async () => {
+    const res = await ctx.post("/paper/cancel/00000000-0000-0000-0000-000000000000");
+    expect(res.status()).toBe(404);
+  });
+});
+
+test.describe("scanner contract", () => {
+  test("presets carry the indicator shape the strategy builder produces", async () => {
+    const res = await ctx.get("/scanner/presets");
+    expect(res.ok()).toBeTruthy();
+    const presets = await res.json();
+    expect(presets.length).toBeGreaterThan(0);
+    for (const p of presets) {
+      expect(p).toMatchObject({ id: expect.any(String), name: expect.any(String), blurb: expect.any(String) });
+      // Same fields as strategy_indicators, so a screen can become a strategy later.
+      for (const i of p.indicators) {
+        expect(i).toMatchObject({ indicator_type: expect.any(String), condition: expect.any(String) });
+      }
+    }
+  });
+
+  test("a scan returns hits with the readings that caused them", async () => {
+    const res = await ctx.post("/scanner/run", {
+      data: { universe: "crypto", timeframe: "1h", preset: "above_20ema" },
+    });
+    expect(res.ok()).toBeTruthy();
+    const out = await res.json();
+    expect(out.scanned).toBeGreaterThan(0);
+    for (const h of out.hits) {
+      expect(h).toMatchObject({
+        symbol: expect.any(String), price: expect.any(Number), change_pct: expect.any(Number),
+      });
+      // A hit with no values is a hit the user cannot check.
+      expect(Object.keys(h.values).length).toBeGreaterThan(0);
+    }
+  });
+
+  test("an unknown preset 404s rather than scanning nothing", async () => {
+    const res = await ctx.post("/scanner/run", { data: { preset: "no-such-screen" } });
+    expect(res.status()).toBe(404);
+  });
+
+  test("a scan with no conditions is refused", async () => {
+    const res = await ctx.post("/scanner/run", { data: { universe: "crypto" } });
+    expect(res.status()).toBe(400);
+  });
+});
+
 test.describe("support-resistance contract", () => {
   test("returns the shape src/lib/api.ts declares as SRLevels", async () => {
     const res = await ctx.get(

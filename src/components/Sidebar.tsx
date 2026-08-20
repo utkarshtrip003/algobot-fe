@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard, CandlestickChart, GitBranch, Bell,
+  LayoutDashboard, CandlestickChart, GitBranch, Bell, Search,
   LogOut, PanelLeftClose, PanelLeftOpen, Newspaper, Sparkles, Plus, Link2, MessageSquarePlus,
 } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
@@ -19,6 +19,7 @@ const TRADING = [
   { to: "/dashboard",  icon: LayoutDashboard,  label: "Dashboard"    },
   { to: "/strategies", icon: GitBranch,        label: "Strategies"   },
   { to: "/chart",      icon: CandlestickChart, label: "Charts"       },
+  { to: "/scanner",    icon: Search,           label: "Scanner"      },
   { to: "/alerts",     icon: Bell,             label: "Alerts"       },
 ];
 const RESEARCH = [

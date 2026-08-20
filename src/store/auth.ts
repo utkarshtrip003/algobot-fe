@@ -5,6 +5,9 @@ import { supabase } from "@/lib/supabase";
 // no client session state to mirror here — just the two actions.
 interface AuthState {
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  /** Resolves to true when a session exists, false when Supabase wants the email confirmed first. */
+  signUpWithEmail: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
 }
 
@@ -20,6 +23,29 @@ export const useAuthStore = create<AuthState>(() => ({
       },
     });
     if (error) throw error;
+  },
+
+  signInWithEmail: async (email, password) => {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    // Hard nav, not router.push: the session is a cookie, and middleware only sees it on a
+    // fresh request. A client-side push bounces straight back to /login.
+    window.location.href = "/dashboard";
+  },
+
+  signUpWithEmail: async (email, password) => {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    });
+    if (error) throw error;
+    // With "Confirm email" on, Supabase returns a user but no session — the account is real
+    // but unusable until they click the link, so the caller has to say so rather than
+    // redirecting into a page that will bounce them back.
+    if (!data.session) return false;
+    window.location.href = "/dashboard";
+    return true;
   },
 
   signOut: async () => {

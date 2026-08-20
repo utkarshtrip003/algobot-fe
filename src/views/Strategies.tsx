@@ -328,10 +328,18 @@ export default function StrategiesPage() {
       .catch(() => toast.error("Failed to stop strategy"));
   }
 
-  async function goLive(s: Strategy, capital: number) {
+  async function goLive(
+    s: Strategy,
+    capital: number,
+    risk: { trailing_stop_pct: number | null; max_daily_loss_pct: number | null } = {
+      trailing_stop_pct: null, max_daily_loss_pct: null,
+    },
+  ) {
     try {
       // Enabling execution also activates the strategy so the evaluator runs it.
-      const updated = await api.updateStrategy(s.id, { auto_execute: true, is_active: true, paper_capital: capital });
+      const updated = await api.updateStrategy(s.id, {
+        auto_execute: true, is_active: true, paper_capital: capital, ...risk,
+      });
       setStrategies((p) => p.map((x) => x.id === s.id ? updated : x));
       setAllocateTarget(null);
       toast.success(`${s.name} is live — ₹${capital.toLocaleString("en-IN")} allocated`);
@@ -580,7 +588,7 @@ export default function StrategiesPage() {
       {allocateTarget && (
         <AllocateModal
           strategy={allocateTarget}
-          onConfirm={(amount) => goLive(allocateTarget, amount)}
+          onConfirm={(amount, risk) => goLive(allocateTarget, amount, risk)}
           onClose={() => setAllocateTarget(null)}
         />
       )}

@@ -244,6 +244,9 @@ export const TradingChart = forwardRef<
   // ── Candlestick patterns & market outlook ──
   const barsRef = useRef<CandleBar[]>([]);
   const [patterns, setPatterns] = useState<PatternHit[] | null>(null);
+  // Bars live in a ref, but the buttons that need them are rendered — without this they
+  // stayed clickable while the chart was still loading and simply did nothing.
+  const [barsReady, setBarsReady] = useState(false);
   const patternsByTimeRef = useRef<Map<number, PatternHit> | null>(null);
   const [hoveredPattern, setHoveredPattern] = useState<
     { hit: PatternHit; x: number; y: number } | null
@@ -441,6 +444,7 @@ export const TradingChart = forwardRef<
       candleRef.current.setData(colored as any);
       chartRef.current?.timeScale().fitContent();
       barsRef.current = bars;
+      setBarsReady(bars.length > 0);
       if (bars.length > 0) lastBarRef.current = bars[bars.length - 1];
       // Markers are keyed by bar time, so they'd point at nothing after a reload.
       if (patternsOnRef.current && bars.length) showPatterns(bars);
@@ -1050,7 +1054,10 @@ export const TradingChart = forwardRef<
         <Button
           variant={patterns ? "primary" : "ghost"}
           size="sm"
-          title={patterns ? "Hide candlestick patterns" : "Mark textbook candlestick patterns and read the outlook"}
+          disabled={!barsReady}
+          title={!barsReady
+            ? "Waiting for chart data…"
+            : patterns ? "Hide candlestick patterns" : "Mark textbook candlestick patterns and read the outlook"}
           onClick={togglePatterns}
         >
           <CandlestickChart size={13} />
@@ -1061,7 +1068,10 @@ export const TradingChart = forwardRef<
         <Button
           variant={watching ? "primary" : "ghost"}
           size="sm"
-          title={watching
+          disabled={!barsReady}
+          title={!barsReady
+            ? "Waiting for chart data…"
+            : watching
             ? `Stop AI watch (${readCount}/${MAX_AI_READS} reads used this session)`
             : "Let AI watch this chart and explain each new pattern as it prints"}
           onClick={() => {
@@ -1406,8 +1416,10 @@ export const TradingChart = forwardRef<
   );
 });
 
-/** What a candlestick pattern means and what happens next, anchored near the hovered bar. */
-function PatternTooltip({ hit, x, y }: { hit: PatternHit; x: number; y: number }) {
+/** What a candlestick pattern means and what happens next, anchored near the hovered bar.
+ *  Exported for component tests — hovering a real chart canvas at an exact pixel is far more
+ *  fragile than mounting the thing whose content actually matters. */
+export function PatternTooltip({ hit, x, y }: { hit: PatternHit; x: number; y: number }) {
   const when = new Date(hit.time * 1000).toLocaleString("en-IN", {
     day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
   });

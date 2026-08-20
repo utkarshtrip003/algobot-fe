@@ -17,7 +17,13 @@ function GoogleIcon() {
 
 export default function Login() {
   const signInWithGoogle = useAuthStore((s) => s.signInWithGoogle);
+  const signInWithEmail  = useAuthStore((s) => s.signInWithEmail);
+  const signUpWithEmail  = useAuthStore((s) => s.signUpWithEmail);
   const [loading, setLoading] = useState(false);
+  const [mode,     setMode]     = useState<"signin" | "signup">("signin");
+  const [email,    setEmail]    = useState("");
+  const [password, setPassword] = useState("");
+  const [sent,     setSent]     = useState(false);
 
   async function handleGoogle() {
     setLoading(true);
@@ -26,6 +32,29 @@ export default function Login() {
       // Redirects to Google; on return, the auth listener picks up the session.
     } catch (err: any) {
       toast.error(err.message || "Google sign-in failed");
+      setLoading(false);
+    }
+  }
+
+  async function handleEmail(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email || !password) { toast.error("Enter your email and password"); return; }
+    setLoading(true);
+    try {
+      if (mode === "signin") {
+        await signInWithEmail(email, password);
+        // Redirects on success; nothing to do here.
+      } else {
+        const signedIn = await signUpWithEmail(email, password);
+        if (!signedIn) {
+          // Account created but gated on a confirmation link — saying "check your email" is
+          // the only honest thing here, since nothing will work until they click it.
+          setSent(true);
+          setLoading(false);
+        }
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Sign-in failed");
       setLoading(false);
     }
   }
@@ -58,6 +87,61 @@ export default function Login() {
                 Build &amp; test AI trading strategies.<br />Paper-trade them risk-free.
               </div>
             </div>
+          </div>
+
+          {/* Email sign-in */}
+          {sent ? (
+            <p className="text-[13px] text-text-secondary text-center leading-relaxed">
+              Check <span className="text-text-primary font-semibold">{email}</span> for a
+              confirmation link. You can sign in once you have clicked it.
+            </p>
+          ) : (
+            <form onSubmit={handleEmail} className="flex flex-col gap-2.5">
+              <input
+                type="email"
+                aria-label="Email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full h-11 rounded-lg bg-background border border-border px-3 text-[14px] text-text-primary placeholder:text-text-disabled focus:outline-none focus:border-accent"
+              />
+              <input
+                type="password"
+                aria-label="Password"
+                autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full h-11 rounded-lg bg-background border border-border px-3 text-[14px] text-text-primary placeholder:text-text-disabled focus:outline-none focus:border-accent"
+              />
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-11 rounded-lg bg-accent text-[14px] font-semibold text-text-on-accent hover:opacity-90 transition-opacity disabled:opacity-60"
+              >
+                {loading ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+              </button>
+            </form>
+          )}
+
+          {!sent && (
+            <button
+              type="button"
+              onClick={() => setMode(m => (m === "signin" ? "signup" : "signin"))}
+              className="w-full mt-2.5 text-[12px] text-text-secondary hover:text-text-primary transition-colors"
+            >
+              {mode === "signin"
+                ? "New here? Create an account"
+                : "Already have an account? Sign in"}
+            </button>
+          )}
+
+          {/* Divider */}
+          <div className="flex items-center gap-3 my-4">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-[11px] text-text-disabled">or</span>
+            <span className="h-px flex-1 bg-border" />
           </div>
 
           {/* Google sign-in */}

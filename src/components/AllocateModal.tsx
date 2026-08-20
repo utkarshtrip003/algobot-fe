@@ -11,12 +11,14 @@ export function AllocateModal({
   strategy, onConfirm, onClose,
 }: {
   strategy: Strategy;
-  onConfirm: (amount: number) => Promise<void>;
+  onConfirm: (amount: number, risk: { trailing_stop_pct: number | null; max_daily_loss_pct: number | null }) => Promise<void>;
   onClose: () => void;
 }) {
   const [available, setAvailable] = useState<number | null>(null);
   const [amount, setAmount] = useState(String(strategy.paper_capital ?? 100000));
   const [busy, setBusy] = useState(false);
+  const [trail, setTrail] = useState(strategy.trailing_stop_pct?.toString() ?? "");
+  const [dayCap, setDayCap] = useState(strategy.max_daily_loss_pct?.toString() ?? "");
 
   useEffect(() => {
     api.paperPortfolio()
@@ -87,13 +89,54 @@ export function AllocateModal({
             </div>
           </div>
 
+          {/* Risk limits — per strategy, not the app-wide defaults. Both optional. */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-semibold text-text-muted uppercase tracking-wide">
+                Trailing stop (%)
+              </label>
+              <input
+                value={trail}
+                onChange={(e) => setTrail(e.target.value)}
+                inputMode="decimal"
+                placeholder="off"
+                aria-label="Trailing stop percent"
+                className="mt-1.5 h-10 w-full bg-surface-2 border border-border rounded-sm px-3 font-mono text-[14px] text-text-primary focus:outline-none focus:border-accent/50"
+              />
+              <p className="text-[10.5px] text-text-muted mt-1 leading-relaxed">
+                Give back this much of the best price since entry and the trade closes.
+              </p>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-text-muted uppercase tracking-wide">
+                Daily loss cap (%)
+              </label>
+              <input
+                value={dayCap}
+                onChange={(e) => setDayCap(e.target.value)}
+                inputMode="decimal"
+                placeholder="off"
+                aria-label="Daily loss cap percent"
+                className="mt-1.5 h-10 w-full bg-surface-2 border border-border rounded-sm px-3 font-mono text-[14px] text-text-primary focus:outline-none focus:border-accent/50"
+              />
+              <p className="text-[10.5px] text-text-muted mt-1 leading-relaxed">
+                Down this much in a day and it stops opening new trades. Open ones still exit normally.
+              </p>
+            </div>
+          </div>
+
           <Button
             full
             variant="primary"
             disabled={!valid || busy}
             onClick={async () => {
               setBusy(true);
-              try { await onConfirm(parsed); } finally { setBusy(false); }
+              try {
+                await onConfirm(parsed, {
+                  trailing_stop_pct:  Number(trail)  > 0 ? Number(trail)  : null,
+                  max_daily_loss_pct: Number(dayCap) > 0 ? Number(dayCap) : null,
+                });
+              } finally { setBusy(false); }
             }}
           >
             <Play size={14} /> {busy ? "Starting…" : `Start trading with ${valid ? inr(parsed) : "…"}`}

@@ -27,8 +27,12 @@ export function OrderBook({
     const stop = subscribeDepth(symbol, setBook, t => { buffer.current.unshift(t); }, setLive);
     const flush = setInterval(() => {
       if (!buffer.current.length) return;
-      setTrades(prev => [...buffer.current, ...prev].slice(0, 30));
+      // Take the batch out of the ref BEFORE handing it to setState. A state updater runs
+      // later, so one that reads buffer.current sees the array this line already emptied —
+      // which is why the tape stayed on "Waiting for trades…" forever.
+      const batch = buffer.current;
       buffer.current = [];
+      setTrades(prev => [...batch, ...prev].slice(0, 30));
     }, 400);
     return () => { stop(); clearInterval(flush); };
   }, [symbol]);

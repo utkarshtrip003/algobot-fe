@@ -141,6 +141,13 @@ export const api = {
     return request<SRLevels>(`/market-data/support-resistance?${qs}`);
   },
 
+  // ── Scanner ─────────────────────────────────────────────────────────────────
+  scannerPresets: () => request<ScanPreset[]>("/scanner/presets"),
+  scannerRun: (body: {
+    universe?: string; timeframe?: string; preset?: string;
+    indicators?: ScanIndicator[]; logic?: "AND" | "OR"; symbols?: string[];
+  }) => request<ScanResult>("/scanner/run", { method: "POST", body: JSON.stringify(body) }),
+
   // ── Dashboard ───────────────────────────────────────────────────────────────
   dashboardSummary: () => request<DashboardSummary>("/dashboard/summary"),
 
@@ -162,7 +169,7 @@ export const api = {
   paperOpenOrders: () => request<PaperOpenOrder[]>("/paper/open-orders"),
   paperCancel:     (orderId: string) =>
     request<{ message: string; status: string }>(`/paper/cancel/${orderId}`, { method: "POST" }),
-  paperManualOrder: (body: { symbol: string; side: "BUY" | "SELL"; qty: number; stop_loss_pct?: number; take_profit_pct?: number; order_type?: "MARKET" | "LIMIT"; limit_price?: number; leverage?: number }) =>
+  paperManualOrder: (body: { symbol: string; side: "BUY" | "SELL"; qty: number; stop_loss_pct?: number; take_profit_pct?: number; trailing_stop_pct?: number; order_type?: "MARKET" | "LIMIT"; limit_price?: number; leverage?: number }) =>
     request<{ message: string; order: PaperOrder }>("/paper/order", { method: "POST", body: JSON.stringify(body) }),
   paperSetExit: (symbol: string, body: { stop_loss_pct?: number; take_profit_pct?: number }) =>
     request<{ message: string }>(`/paper/set-exit/${encodeURIComponent(symbol)}`, {
@@ -334,6 +341,10 @@ export interface Strategy {
   qty: number | null;
   is_active: boolean;
   paper_capital: number | null;
+  /** Trailing stop, % off the peak since entry. null = off. */
+  trailing_stop_pct: number | null;
+  /** Daily loss cap, % of allocated capital. Blocks new entries only. */
+  max_daily_loss_pct: number | null;
   live_execute: boolean;      // real-money auto-trading on a connected exchange
   live_broker: string | null;
   live_capital: number | null;
@@ -456,6 +467,36 @@ export interface PaperSummary {
   mode: string;
 }
 
+export interface ScanIndicator {
+  indicator_type: string;
+  params: Record<string, number>;
+  condition: string;
+  threshold: number | null;
+}
+
+export interface ScanPreset {
+  id: string;
+  name: string;
+  blurb: string;
+  indicators: ScanIndicator[];
+}
+
+export interface ScanHit {
+  symbol: string;
+  price: number;
+  change_pct: number;
+  /** The indicator readings that made this symbol match. */
+  values: Record<string, number | string>;
+}
+
+export interface ScanResult {
+  hits: ScanHit[];
+  scanned: number;
+  skipped: number;
+  timeframe: string;
+  universe: string;
+}
+
 export interface PaperMargin {
   capital: number;
   used: number;
@@ -482,6 +523,7 @@ export interface PaperPosition {
   realized_pnl: number;
   stop_loss_price: number | null;
   take_profit_price: number | null;
+  trailing_stop_pct: number | null;
 }
 
 export interface PaperOrder {
