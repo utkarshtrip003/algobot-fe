@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { getToken } from "@/lib/auth";
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 
@@ -6,7 +6,9 @@ function send(path: string, token: string | undefined, init?: RequestInit) {
   return fetch(`${BASE}${path}`, {
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      // DRF's scheme. The backend also accepts Bearer, but sending what Django issues keeps
+      // the two halves honest about which auth system is in play.
+      ...(token ? { Authorization: `Token ${token}` } : {}),
       ...init?.headers,
     },
     ...init,
@@ -14,23 +16,18 @@ function send(path: string, token: string | undefined, init?: RequestInit) {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // Attach the signed-in user's JWT so the backend can scope data to them.
-  const { data } = await supabase.auth.getSession();
-  let res = await send(path, data.session?.access_token, init);
+  // Identity is innovest's: an opaque DRF token in a cookie, resolved by the backend against
+  // `authtoken_token` in the same database. There is nothing to refresh — a token is valid
+  // until it is deleted, so a 401 means signed out, not stale.
+  const res = await send(path, getToken() ?? undefined, init);
 
-  // The cached access token can be stale (expired, or refreshed by another tab), which the
-  // backend rejects. Force a refresh and retry once rather than surfacing a spurious 401 —
-  // every API call goes through here, so one guard covers all of them.
-  if (res.status === 401) {
-    const { data: refreshed } = await supabase.auth.refreshSession();
-    if (refreshed.session?.access_token) {
-      res = await send(path, refreshed.session.access_token, init);
-    }
+  if (res.status === 401 && typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+    window.location.href = "/login";
   }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail ?? res.statusText);
+    throw new Error(err.detail ?? err.reason ?? res.statusText);
   }
   if (res.status === 204) return undefined as T;
   return res.json();

@@ -49,7 +49,7 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
   const W = expanded ? 236 : 60;
 
   const email   = user?.email ?? "";
-  const name    = (user?.user_metadata?.full_name as string | undefined) ?? email.split("@")[0] ?? "Trader";
+  const name    = user?.full_name || user?.user_name || user?.phone_number || email.split("@")[0] || "Trader";
   const initials = name.split(/[\s.]+/).filter(Boolean).slice(0, 2)
     .map((p: string) => p[0]?.toUpperCase()).join("") || "AB";
 

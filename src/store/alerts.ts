@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { toast } from "sonner";
-import { supabase } from "@/lib/supabase";
+import { getToken } from "@/lib/auth";
 import type { AlertRecord } from "@/lib/api";
 
 const BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
@@ -77,12 +77,11 @@ export const useAlertsStore = create<AlertsState>((set, get) => ({
     let retryTimeout: ReturnType<typeof setTimeout>;
     let closed = false;
 
-    // The socket is per-user now, so it has to prove who it is. A WebSocket handshake can't
-    // carry headers from the browser, so the (short-lived) access token goes in the query.
+    // The socket is per-user, so it has to prove who it is. A WebSocket handshake cannot carry
+    // headers from the browser, so the token goes in the query string.
     const open = async () => {
       if (closed) return;
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
+      const token = getToken();
       if (!token) {                       // signed out — retry rather than connect anonymously
         retryTimeout = setTimeout(open, 3000);
         return;
