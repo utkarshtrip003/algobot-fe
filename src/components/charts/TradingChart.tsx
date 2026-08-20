@@ -19,19 +19,17 @@ import {
 import { api, type CandleBar, type Quote, type PivotPoints, type Strategy, type SymbolHit, type IndicatorParams, type StrategySignal, type AiWatch } from "@/lib/api";
 import { signalMeaning, explainCondition, BIAS_LABEL } from "@/lib/explain";
 import { detectPatterns, outlook, type PatternHit, type Outlook } from "@/lib/patterns";
+import {
+  FIB_LEVELS, TWO_CLICK, fibPrice, measure, rayData, snapToBar, trendData,
+  type Drawing, type Point, type Tool,
+} from "@/lib/drawings";
 import { Button } from "@/components/ui/Button";
-import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2, CandlestickChart, Compass, Eye, Maximize2, Minimize2 } from "lucide-react";
+import { RefreshCw, Plus, X, ChevronDown, Code2, Wifi, GitBranch, Sparkles, MousePointer2, Minus, TrendingUp, Trash2, CandlestickChart, Compass, Eye, Maximize2, Minimize2,
+  Crosshair, MoveUpRight, GitCommitVertical, Ruler, Type as TypeIcon, Magnet,
+  EyeOff, Undo2, Spline } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CustomFormulaPanel } from "./CustomFormulaPanel";
-
-/** Two clicked anchors → line-series data. Sorted, because lightweight-charts
- *  rejects out-of-order times, and a user can draw right-to-left. */
-export function trendData(a: { time: number; price: number }, b: { time: number; price: number }) {
-  return [a, b]
-    .sort((x, y) => x.time - y.time)
-    .map(p => ({ time: p.time, value: p.price }));
-}
 
 // ── Symbol databases ──────────────────────────────────────────────────────────
 type SymbolEntry = { symbol: string; display: string; name: string; group: "NSE" | "Crypto" };
@@ -240,12 +238,22 @@ export const TradingChart = forwardRef<
 
   // ── Drawing tools ──
   // ponytail: drawings live only in this session — no persistence until someone asks.
-  const [tool, setTool] = useState<null | "hline" | "trend">(null);
-  const toolRef      = useRef(tool);
-  toolRef.current    = tool;
-  const drawingsRef  = useRef<{ lines: any[]; series: ISeriesApi<"Line">[] }>({ lines: [], series: [] });
-  const trendStart   = useRef<{ time: number; price: number } | null>(null);
-  const [drawCount, setDrawCount] = useState(0);
+  // The list below is the source of truth; the chart objects are rebuilt from it, which is why
+  // hide/undo/delete are each one line rather than three teardown paths.
+  const [tool, setTool] = useState<Tool>("cursor");
+  const [drawings, setDrawings] = useState<Drawing[]>([]);
+  const [magnet,   setMagnet]   = useState(true);
+  const [hidden,   setHidden]   = useState(false);
+  const [pending,  setPending]  = useState<Point | null>(null);   // first click of a 2-click tool
+  const [measured, setMeasured] = useState<{ pct: number; change: number; bars: number } | null>(null);
+
+  // Click handling is bound once, so everything it needs is read through refs.
+  const toolRef    = useRef(tool);    toolRef.current    = tool;
+  const magnetRef  = useRef(magnet);  magnetRef.current  = magnet;
+  const pendingRef = useRef<Point | null>(null);
+  const nextId     = useRef(1);
+  /** Chart objects currently on screen, keyed by drawing id, so a rebuild can clean up. */
+  const paintedRef = useRef<Map<number, { series: ISeriesApi<"Line">[]; lines: any[] }>>(new Map());
 
   // ── Candlestick patterns & market outlook ──
   const barsRef = useRef<CandleBar[]>([]);
@@ -325,42 +333,133 @@ export const TradingChart = forwardRef<
     // Drawing tools. Reads the active tool from a ref so this binds once.
     chart.subscribeClick((param) => {
       const t = toolRef.current;
-      if (!t || !param.point || param.time == null || !candleRef.current) return;
-      const price = candleRef.current.coordinateToPrice(param.point.y);
-      if (price == null) return;
+      if (t === "cursor" || !param.point || param.time == null || !candleRef.current) return;
+      const raw = candleRef.current.coordinateToPrice(param.point.y);
+      if (raw == null) return;
       const time = param.time as number;
+      // The magnet pulls the click onto the bar's own open/high/low/close, so a line drawn off
+      // a wick sits on the wick rather than three ticks away from it.
+      const price = magnetRef.current
+        ? snapToBar(raw, barsRef.current.find(b => b.time === time))
+        : raw;
+      const at: Point = { time, price };
 
-      if (t === "hline") {
-        drawingsRef.current.lines.push((candleRef.current as any).createPriceLine({
-          price, color: "#f59e0b", lineWidth: 1, lineStyle: 0,
-          axisLabelVisible: true, title: "",
-        }));
-      } else {
-        // First click anchors, second click draws. Endpoints snap to bar times.
-        if (!trendStart.current) { trendStart.current = { time, price }; return; }
-        const s = chart.addSeries(LineSeries, {
-          color: "#f59e0b", lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
-        }, 0);
-        s.setData(trendData(trendStart.current, { time, price }) as any);
-        drawingsRef.current.series.push(s);
-        trendStart.current = null;
+      const add = (d: Omit<Drawing, "id"> ) =>
+        setDrawings(list => [...list, { ...d, id: nextId.current++ } as Drawing]);
+
+      if (t === "hline") { add({ kind: "hline", price } as any); }
+      else if (t === "vline") { add({ kind: "vline", time } as any); }
+      else if (t === "text") {
+        const text = window.prompt("Note for this point on the chart:")?.trim();
+        if (text) add({ kind: "text", at, text } as any);
       }
-      setTool(null);
-      setDrawCount(n => n + 1);
+      else if (TWO_CLICK.includes(t)) {
+        // First click anchors, second completes. Measure reports instead of drawing.
+        const first = pendingRef.current;
+        if (!first) { pendingRef.current = at; setPending(at); return; }
+        pendingRef.current = null;
+        setPending(null);
+        if (t === "measure") setMeasured(measure(first, at));
+        else add({ kind: t, a: first, b: at } as any);
+      }
+
+      // Stay on the tool: drawing three lines should not mean three trips to the rail.
+      if (t !== "measure") setMeasured(null);
     });
 
     return () => { ro.disconnect(); chart.remove(); };
   }, []);
 
   const clearDrawings = useCallback(() => {
-    const d = drawingsRef.current;
-    d.lines.forEach(l => { try { (candleRef.current as any)?.removePriceLine(l); } catch {} });
-    d.series.forEach(s => { try { chartRef.current?.removeSeries(s); } catch {} });
-    drawingsRef.current = { lines: [], series: [] };
-    trendStart.current = null;
-    setTool(null);
-    setDrawCount(0);
+    setDrawings([]);
+    setMeasured(null);
+    pendingRef.current = null;
+    setPending(null);
+    setTool("cursor");
   }, []);
+
+  const undoDrawing = useCallback(() => setDrawings(list => list.slice(0, -1)), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      pendingRef.current = null;
+      setPending(null);
+      setMeasured(null);
+      setTool("cursor");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Overlay positions are pixel coordinates, so they must be recomputed on every pan, zoom
+  // and resize — none of which re-render React on their own.
+  const [overlayTick, setOverlayTick] = useState(0);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const bump = () => setOverlayTick(n => n + 1);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(bump);
+    window.addEventListener("resize", bump);
+    return () => {
+      try { chart.timeScale().unsubscribeVisibleLogicalRangeChange(bump); } catch {}
+      window.removeEventListener("resize", bump);
+    };
+  }, []);
+
+  /**
+   * Paints the model onto the chart. Everything is torn down and redrawn: with at most a few
+   * dozen drawings that is cheaper than diffing, and it cannot leave an orphan behind — which
+   * the previous push-only approach did every time a symbol changed.
+   */
+  useEffect(() => {
+    const chart = chartRef.current;
+    const candles = candleRef.current;
+    if (!chart || !candles) return;
+
+    for (const painted of paintedRef.current.values()) {
+      painted.series.forEach(s => { try { chart.removeSeries(s); } catch {} });
+      painted.lines.forEach(l => { try { (candles as any).removePriceLine(l); } catch {} });
+    }
+    paintedRef.current.clear();
+    if (hidden) return;
+
+    const GOLD = "#f59e0b";
+    const line = (data: any[], color = GOLD, width = 2, style = 0) => {
+      const s = chart.addSeries(LineSeries, {
+        color, lineWidth: width as any, lineStyle: style as any,
+        priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+      }, 0);
+      s.setData(data as any);
+      return s;
+    };
+    const priceLine = (price: number, title = "", color = GOLD, style = 0) =>
+      (candles as any).createPriceLine({
+        price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title,
+      });
+
+    const lastTime = barsRef.current.at(-1)?.time ?? 0;
+
+    for (const d of drawings) {
+      const painted = { series: [] as ISeriesApi<"Line">[], lines: [] as any[] };
+      if (d.kind === "hline") {
+        painted.lines.push(priceLine(d.price));
+      } else if (d.kind === "trend") {
+        painted.series.push(line(trendData(d.a, d.b)));
+      } else if (d.kind === "ray") {
+        painted.series.push(line(rayData(d.a, d.b, lastTime)));
+      } else if (d.kind === "fib") {
+        // Levels as labelled price lines: the label is the point of a fib, not the geometry.
+        FIB_LEVELS.forEach(lv => painted.lines.push(priceLine(
+          fibPrice(d.a, d.b, lv),
+          `${(lv * 100).toFixed(1).replace(/\.0$/, "")}%`,
+          lv === 0 || lv === 1 ? GOLD : "#8b5cf6",
+          lv === 0 || lv === 1 ? 0 : 2,
+        )));
+      }
+      paintedRef.current.set(d.id, painted);
+    }
+  }, [drawings, hidden, symbol, timeframe]);
 
   const applyMarkers = useCallback(() => {
     if (!candleRef.current) return;
@@ -1392,40 +1491,117 @@ export const TradingChart = forwardRef<
         )}
         <div ref={containerRef} className="w-full h-full" />
 
-        {/* Drawing tools, as a rail on the chart rather than a cluster in the toolbar: this is
-            where the hand already is, and it stays visible in full screen. */}
+        {/* Drawing rail. Grouped the way a chartist reaches for them: pointer and lines, then
+            measurement, then the switches that change how drawing behaves, then delete. */}
         <div
           role="toolbar"
           aria-label="Drawing tools"
           className="absolute left-2 top-2 z-10 flex flex-col gap-0.5 rounded-lg border border-border bg-surface/95 p-1 shadow-lg"
         >
           {([
-            { id: null,      icon: MousePointer2, label: "Move / no tool" },
-            { id: "hline",   icon: Minus,         label: "Horizontal line — click a price" },
-            { id: "trend",   icon: TrendingUp,    label: "Trendline — click two points" },
+            { id: "cursor", icon: Crosshair,         label: "Cursor — no drawing" },
+            { id: "trend",  icon: MoveUpRight,       label: "Trendline — click two points" },
+            { id: "ray",    icon: Spline,            label: "Ray — extends past the second point" },
+            { id: "hline",  icon: Minus,             label: "Horizontal line — click a price" },
+            { id: "vline",  icon: GitCommitVertical, label: "Vertical line — click a bar" },
+            { id: "fib",    icon: TrendingUp,        label: "Fib retracement — click high then low" },
           ] as const).map(t => (
             <button
-              key={String(t.id)}
+              key={t.id}
               title={t.label}
               aria-label={t.label}
               aria-pressed={tool === t.id}
-              onClick={() => setTool(tool === t.id ? null : t.id)}
+              onClick={() => { setTool(t.id); pendingRef.current = null; setPending(null); }}
               className={cn("p-1.5 rounded transition-colors",
                 tool === t.id ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
             ><t.icon size={14} /></button>
           ))}
-          {drawCount > 0 && (
+
+          <div className="my-0.5 border-t border-border" />
+
+          {([
+            { id: "measure", icon: Ruler,     label: "Measure — click two points for the move between them" },
+            { id: "text",    icon: TypeIcon,  label: "Note — click a point to label it" },
+          ] as const).map(t => (
             <button
-              title="Clear drawings"
-              aria-label="Clear drawings"
-              onClick={clearDrawings}
-              className="p-1.5 rounded text-text-secondary hover:text-bear transition-colors border-t border-border mt-0.5 pt-1.5"
-            ><Trash2 size={14} /></button>
+              key={t.id}
+              title={t.label}
+              aria-label={t.label}
+              aria-pressed={tool === t.id}
+              onClick={() => { setTool(t.id); pendingRef.current = null; setPending(null); }}
+              className={cn("p-1.5 rounded transition-colors",
+                tool === t.id ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
+            ><t.icon size={14} /></button>
+          ))}
+
+          <div className="my-0.5 border-t border-border" />
+
+          <button
+            title={magnet ? "Magnet on — clicks snap to open/high/low/close" : "Magnet off — clicks land where you point"}
+            aria-label="Magnet"
+            aria-pressed={magnet}
+            onClick={() => setMagnet(m => !m)}
+            className={cn("p-1.5 rounded transition-colors",
+              magnet ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
+          ><Magnet size={14} /></button>
+          <button
+            title={hidden ? "Show drawings" : "Hide drawings"}
+            aria-label={hidden ? "Show drawings" : "Hide drawings"}
+            aria-pressed={hidden}
+            onClick={() => setHidden(h => !h)}
+            className={cn("p-1.5 rounded transition-colors",
+              hidden ? "bg-accent text-text-on-accent" : "text-text-secondary hover:text-text-primary")}
+          ><EyeOff size={14} /></button>
+
+          {drawings.length > 0 && (
+            <>
+              <div className="my-0.5 border-t border-border" />
+              <button
+                title="Undo last drawing"
+                aria-label="Undo last drawing"
+                onClick={undoDrawing}
+                className="p-1.5 rounded text-text-secondary hover:text-text-primary transition-colors"
+              ><Undo2 size={14} /></button>
+              <button
+                title="Delete all drawings"
+                aria-label="Delete all drawings"
+                onClick={clearDrawings}
+                className="p-1.5 rounded text-text-secondary hover:text-bear transition-colors"
+              ><Trash2 size={14} /></button>
+            </>
           )}
         </div>
 
+        {/* What the active tool is waiting for. A two-click tool that says nothing after the
+            first click looks broken. */}
+        {(tool !== "cursor" || measured) && (
+          <div className="absolute left-14 top-2 z-10 rounded-lg border border-border bg-surface/95 px-2.5 py-1.5 text-[11px] text-text-secondary shadow-lg">
+            {measured ? (
+              <span>
+                <span className={cn("font-mono font-semibold",
+                  measured.change >= 0 ? "text-bull" : "text-bear")}>
+                  {measured.change >= 0 ? "+" : ""}{measured.pct.toFixed(2)}%
+                </span>{" "}
+                ({measured.change >= 0 ? "+" : ""}{measured.change.toFixed(2)}) over{" "}
+                {Math.round(measured.bars / 60)} min
+              </span>
+            ) : pending ? (
+              <span>Click the second point{tool === "fib" ? " (the other end of the move)" : ""} — Esc to cancel</span>
+            ) : (
+              <span>{tool === "text" ? "Click a point to add a note" : "Click on the chart to draw"}</span>
+            )}
+          </div>
+        )}
+
         {/* Textbook reading of the signal under the cursor. Follows the crosshair, and is
             pointer-events-none so it can never swallow a chart drag. */}
+        <DrawingOverlays
+          drawings={hidden ? [] : drawings}
+          chart={chartRef.current}
+          series={candleRef.current}
+          tick={overlayTick}
+        />
+
         {hoveredSignal && <SignalTooltip {...hoveredSignal} />}
 
         {/* Hovering a pattern marker explains the shape and what would confirm it. The
@@ -1436,6 +1612,66 @@ export const TradingChart = forwardRef<
     </div>
   );
 });
+
+/**
+ * Vertical lines and notes, drawn as DOM over the canvas.
+ *
+ * lightweight-charts has no primitive for either — a series needs two distinct times, so a
+ * vertical line cannot be one. Positions come from the chart's own coordinate functions, so
+ * they track the canvas exactly; `tick` forces the recompute on pan, zoom and resize.
+ */
+function DrawingOverlays({
+  drawings, chart, series, tick,
+}: {
+  drawings: Drawing[];
+  chart: IChartApi | null;
+  series: ISeriesApi<"Candlestick"> | null;
+  tick: number;
+}) {
+  if (!chart || !series) return null;
+  void tick;   // recompute trigger; positions are read fresh below
+
+  const x = (time: number) => {
+    try { return chart.timeScale().timeToCoordinate(time as any); } catch { return null; }
+  };
+  const y = (price: number) => {
+    try { return series.priceToCoordinate(price); } catch { return null; }
+  };
+
+  return (
+    <>
+      {drawings.map(d => {
+        if (d.kind === "vline") {
+          const left = x(d.time);
+          if (left == null) return null;
+          return (
+            <span
+              key={d.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 w-px bg-[#f59e0b]/70"
+              style={{ left }}
+            />
+          );
+        }
+        if (d.kind === "text") {
+          const left = x(d.at.time);
+          const top  = y(d.at.price);
+          if (left == null || top == null) return null;
+          return (
+            <span
+              key={d.id}
+              className="pointer-events-none absolute -translate-y-1/2 rounded border border-[#f59e0b]/40 bg-surface/90 px-1.5 py-0.5 text-[11px] text-text-primary shadow"
+              style={{ left: left + 6, top }}
+            >
+              {d.text}
+            </span>
+          );
+        }
+        return null;
+      })}
+    </>
+  );
+}
 
 /** What a candlestick pattern means and what happens next, anchored near the hovered bar.
  *  Exported for component tests — hovering a real chart canvas at an exact pixel is far more

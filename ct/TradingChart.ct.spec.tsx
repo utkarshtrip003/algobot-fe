@@ -137,24 +137,57 @@ test.describe("TradingChart controls", () => {
     await expect(c).not.toContainText("AI reads used");
   });
 
-  test("drawing tools select one at a time", async ({ mount, page }) => {
+  test("the rail offers the full tool set, one selected at a time", async ({ mount, page }) => {
     await stubMarket(page);
     const c = await mount(chart());
 
-    // The rail sits on the chart, so it survives full screen and is where the hand already is.
-    await expect(c.getByRole("toolbar", { name: "Drawing tools" })).toBeVisible();
+    const rail = c.getByRole("toolbar", { name: "Drawing tools" });
+    await expect(rail).toBeVisible();
+    for (const label of ["Cursor — no drawing", "Trendline — click two points",
+                         "Ray — extends past the second point", "Horizontal line — click a price",
+                         "Vertical line — click a bar", "Fib retracement — click high then low",
+                         "Measure — click two points for the move between them",
+                         "Note — click a point to label it"]) {
+      await expect(c.getByTitle(label)).toBeVisible();
+    }
+
     const hline = c.getByTitle("Horizontal line — click a price");
-    const trend = c.getByTitle("Trendline — click two points");
-
+    const fib   = c.getByTitle("Fib retracement — click high then low");
     await hline.click();
-    await expect(hline).toHaveClass(/bg-accent/);
-    await trend.click();
-    await expect(trend).toHaveClass(/bg-accent/);
-    await expect(hline).not.toHaveClass(/bg-accent/);
+    await expect(hline).toHaveAttribute("aria-pressed", "true");
+    await fib.click();
+    await expect(fib).toHaveAttribute("aria-pressed", "true");
+    await expect(hline).toHaveAttribute("aria-pressed", "false");
+  });
 
-    // Clicking the active tool again releases it.
-    await trend.click();
-    await expect(trend).not.toHaveClass(/bg-accent/);
-    await expect(c.getByTitle("Move / no tool")).toHaveClass(/bg-accent/);
+  test("selecting a tool says what it is waiting for", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+
+    await expect(c.getByText("Click on the chart to draw")).toHaveCount(0);
+    await c.getByTitle("Trendline — click two points").click();
+    await expect(c.getByText("Click on the chart to draw")).toBeVisible();
+
+    // Esc backs out of a tool without drawing anything.
+    await page.keyboard.press("Escape");
+    await expect(c.getByTitle("Cursor — no drawing")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("magnet is on by default and can be switched off", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+
+    const magnet = c.getByRole("button", { name: "Magnet" });
+    await expect(magnet).toHaveAttribute("aria-pressed", "true");
+    await magnet.click();
+    await expect(magnet).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("undo and delete only appear once something is drawn", async ({ mount, page }) => {
+    await stubMarket(page);
+    const c = await mount(chart());
+    // Nothing drawn yet: an always-visible Delete-all is a control that does nothing.
+    await expect(c.getByRole("button", { name: "Delete all drawings" })).toHaveCount(0);
+    await expect(c.getByRole("button", { name: "Undo last drawing" })).toHaveCount(0);
   });
 });
