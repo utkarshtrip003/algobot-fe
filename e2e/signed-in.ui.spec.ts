@@ -92,9 +92,14 @@ test.describe("the trading terminal, signed in", () => {
 
     await expect(page.getByRole("button", { name: "Patterns" })).toBeVisible();
     await expect(page.getByRole("button", { name: "AI Watch" })).toBeVisible();
-    await expect(page.getByText("Order Book")).toBeVisible();
+    // ^NSEI has no exchange depth, so the book shows this platform's own orders instead.
+    await expect(page.getByText("Your orders")).toBeVisible();
     await expect(page.getByLabel("Quantity")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Positions" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Positions", exact: true })).toBeVisible();
+
+    // The panel controls added alongside the terminal.
+    await expect(page.getByRole("button", { name: "Full screen chart" })).toBeVisible();
+    await expect(page.getByRole("separator", { name: "Resize trading panel" })).toBeVisible();
   });
 
   test("Patterns marks the chart and opens the outlook", async ({ page }) => {
@@ -113,8 +118,24 @@ test.describe("the trading terminal, signed in", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Skip walkthrough" }).click();
 
     // Depth streams straight from Binance, so this is real market data arriving in the page.
-    await expect(page.getByText("live")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Order Book")).toBeVisible();
+    await expect(page.getByText("● live")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/spread \d/)).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("panels can be hidden and the layout survives a reload", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/chart");
+    await page.getByRole("dialog").getByRole("button", { name: "Skip walkthrough" }).click();
+
+    await page.getByRole("button", { name: "Hide trading panel" }).click();
+    await expect(page.getByLabel("Quantity")).toBeHidden();
+
+    // Panel sizes persist; visibility deliberately does not — a hidden panel on next visit
+    // reads as a broken page.
+    await page.evaluate(() => localStorage.setItem("algobot.panel.rail", "380"));
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Order History" })).toBeVisible();
   });
 
   test("signing out sends you back to the public site", async ({ page }) => {

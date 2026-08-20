@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -30,6 +30,15 @@ const RESEARCH = [
 
 export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean; onClose?: () => void } = {}) {
   const [expanded, setExpanded] = useState(true);
+  // Restored after mount, not during render: localStorage does not exist on the server.
+  useEffect(() => {
+    try { if (localStorage.getItem("algobot.sidebar") === "collapsed") setExpanded(false); }
+    catch { /* private mode — the default is fine */ }
+  }, []);
+  const toggleExpanded = () => setExpanded(e => {
+    try { localStorage.setItem("algobot.sidebar", e ? "collapsed" : "expanded"); } catch {}
+    return !e;
+  });
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const pathname    = usePathname();
   const signOut     = useAuthStore((s) => s.signOut);
@@ -208,7 +217,7 @@ export function Sidebar({ drawerOpen = false, onClose }: { drawerOpen?: boolean;
 
         {/* Collapse toggle */}
         <button
-          onClick={() => setExpanded((e) => !e)}
+          onClick={toggleExpanded}
           title={expanded ? "Collapse" : "Expand"}
           className={cn(
             "flex items-center gap-[11px] h-[30px] rounded-md text-text-muted hover:text-text-primary hover:bg-surface-2 transition-colors duration-[160ms]",

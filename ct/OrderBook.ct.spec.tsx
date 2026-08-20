@@ -22,10 +22,16 @@ const trade = (p: string, q: string, m: boolean) =>
  * the component-test harness page is already open by the time a test body runs — without it
  * the component reaches the real Binance and the test depends on the live market.
  */
-async function stubExchange(page: Page, frames: string[]) {
+async function stubExchange(page: Page, frames: string[], myOrders: unknown[] = []) {
+  await page.route("http://localhost:9999/paper/open-orders", r => r.fulfill({ json: myOrders }));
   await page.routeWebSocket(FEED, ws => frames.forEach(f => ws.send(f)));
   await page.reload();
 }
+
+const myOrder = (over: Record<string, unknown> = {}) => ({
+  id: "o1", symbol: "BTC-USD", side: "BUY", qty: 2, limit_price: 64778,
+  leverage: 1, status: "OPEN", ts: null, ...over,
+});
 
 const SNAPSHOT = [
   book(
@@ -37,10 +43,34 @@ const SNAPSHOT = [
 ];
 
 test.describe("OrderBook", () => {
-  test("a symbol with no feed says so instead of showing an empty ladder", async ({ mount }) => {
+  test("a symbol with no exchange feed falls back to this platform's own book", async ({ mount, page }) => {
+    await page.route("http://localhost:9999/paper/open-orders", r => r.fulfill({
+      json: [myOrder({ symbol: "^NSEI", limit_price: 24000, qty: 5 })],
+    }));
     const c = await mount(<OrderBook symbol="^NSEI" />);
-    await expect(c).toContainText("No depth feed for ^NSEI");
-    await expect(c).toContainText("only covers crypto");
+
+    await expect(c).toContainText("Your orders");
+    await expect(c).toContainText("24,000");
+    await expect(c).toContainText("your resting orders");
+  });
+
+  test("with nothing resting it says what the book is, not just that it is empty", async ({ mount, page }) => {
+    await page.route("http://localhost:9999/paper/open-orders", r => r.fulfill({ json: [] }));
+    const c = await mount(<OrderBook symbol="^NSEI" />);
+
+    await expect(c).toContainText("No resting orders on ^NSEI");
+    await expect(c).toContainText("what this platform is holding for you");
+  });
+
+  test("your own resting order is marked on the market ladder", async ({ mount, page }) => {
+    await stubExchange(page, SNAPSHOT, [myOrder({ limit_price: 64778, qty: 2 })]);
+    const c = await mount(<OrderBook symbol="BTC-USD" />);
+
+    // The one row in a market book you actually control has to be findable at a glance.
+    await expect(c.getByText("you 2")).toBeVisible();
+    // title, not accessible name: the row's name comes from its price/size text.
+    await expect(c.getByRole("button", { name: /bid 64,778/ }))
+      .toHaveAttribute("title", /You have 2 resting here/);
   });
 
   test("renders both sides of the ladder and the spread", async ({ mount, page }) => {
@@ -87,7 +117,7 @@ test.describe("OrderBook", () => {
     await expect(c).toContainText("64,778");
 
     await c.update(<OrderBook symbol="^NSEI" />);
-    await expect(c).toContainText("No depth feed");
+    await expect(c).toContainText("Your orders");
     await expect(c).not.toContainText("64,778");
   });
 
