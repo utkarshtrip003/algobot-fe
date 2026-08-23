@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 import { Toaster } from "sonner";
+import { Providers } from "./providers";
 import "@/index.css";
 
 // Self-hosted via next/font — replaces the render-blocking @import chain to Google Fonts
@@ -96,7 +97,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${fontSans.variable} ${fontMono.variable}`}>
       <body>
-        {children}
+        <Providers>{children}</Providers>
         <Toaster position="top-right" theme="dark" richColors />
         <script
           type="application/ld+json"

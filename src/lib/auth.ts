@@ -12,7 +12,10 @@
  * route bounces to /login no matter who is signed in.
  */
 
-const INNOVEST = process.env.NEXT_PUBLIC_INNOVEST_API_BASE_URL || "http://localhost:8001";
+// Same backend astroai signs into. The fallback is the production host rather than
+// localhost: an unset variable on a deploy should still reach a real API, not nothing.
+const INNOVEST = process.env.NEXT_PUBLIC_INNOVEST_API_BASE_URL?.trim().replace(/\/$/, "")
+  || "https://api.chatbay.in";
 
 export const TOKEN_COOKIE = "algobot_token";
 export const USER_COOKIE  = "algobot_user";

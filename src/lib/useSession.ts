@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { getToken, getUserId } from "@/lib/auth";
 
-const INNOVEST = process.env.NEXT_PUBLIC_INNOVEST_API_BASE_URL || "http://localhost:8001";
+const INNOVEST = process.env.NEXT_PUBLIC_INNOVEST_API_BASE_URL?.trim().replace(/\/$/, "")
+  || "https://api.chatbay.in";
 
 export interface SessionUser {
   id: string;
