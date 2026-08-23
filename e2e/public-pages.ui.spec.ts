@@ -47,13 +47,9 @@ test.describe("landing page", () => {
 });
 
 test.describe("login page", () => {
-  test("shows no dead Google button when Google is not configured", async ({ page }) => {
-    // The button is rendered by Google Identity Services, so without a client id there should
-    // be nothing at all rather than a control that cannot work.
+  test("renders the Google sign-in control", async ({ page }) => {
     await page.goto("/login");
-    const configured = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
-    await expect(page.getByRole("button", { name: /sign in with google/i }))
-      .toHaveCount(configured ? 1 : 0);
+    await expect(page.getByRole("button", { name: /google/i }).first()).toBeVisible();
   });
 });
 
@@ -98,40 +94,5 @@ test.describe("crawlability", () => {
     const res = await request.get("/sitemap.xml");
     expect(res.ok()).toBeTruthy();
     expect(await res.text()).toContain("<urlset");
-  });
-});
-
-test.describe("sign-in options", () => {
-  test("offers phone OTP, and asks for the number before the code", async ({ page }) => {
-    await page.goto("/login");
-
-    await expect(page.getByLabel("Phone number")).toBeVisible();
-    // Asking for a code before one has been sent is how a form looks broken.
-    await expect(page.getByLabel("Verification code")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
-  });
-
-  test("a too-short number is refused before any request is made", async ({ page }) => {
-    let sent = 0;
-    await page.route("**/api/homepage/generate-otp/", async r => { sent++; await r.fulfill({ json: {} }); });
-
-    await page.goto("/login");
-    await page.getByLabel("Phone number").fill("12345");
-    await page.getByRole("button", { name: "Send code" }).click();
-
-    await expect(page.getByLabel("Phone number")).toBeVisible();
-    expect(sent).toBe(0);
-  });
-
-  test("a sent code moves the form to the second step", async ({ page }) => {
-    await page.route("**/api/homepage/generate-otp/", r => r.fulfill({ json: { message: "sent" } }));
-
-    await page.goto("/login");
-    await page.getByLabel("Phone number").fill("9876543210");
-    await page.getByRole("button", { name: "Send code" }).click();
-
-    await expect(page.getByLabel("Verification code")).toBeVisible();
-    // E.164 is what Django's PhoneNumberField stores, so that is what we show back.
-    await expect(page.getByText("+919876543210")).toBeVisible();
   });
 });

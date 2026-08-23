@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useAuthStore } from "@/store/auth";
 import { TrendingUp, Sparkles, LineChart, Play, Check, ArrowRight } from "lucide-react";
 import { Logo, Wordmark } from "@/components/Logo";
+import { toast } from "sonner";
 
 function GoogleG() {
   return (
@@ -42,13 +43,13 @@ const PEEK_LINE = (() => {
 })();
 
 export default function Landing() {
+  const signInWithGoogle = useAuthStore((s) => s.signInWithGoogle);
   const [loading, setLoading] = useState(false);
 
-  function start() {
-    // Sign-in lives on /login now: Google's own button has to render there to hand back a
-    // credential, and phone OTP needs two steps.
+  async function start() {
     setLoading(true);
-    window.location.href = "/login";
+    try { await signInWithGoogle(); }
+    catch (e: any) { toast.error(e?.message || "Sign-in failed"); setLoading(false); }
   }
 
   return (

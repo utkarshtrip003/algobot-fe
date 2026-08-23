@@ -27,13 +27,14 @@ export default defineConfig({
     ctViteConfig: {
       plugins: [react()],
       resolve: { alias: { "@": path.resolve(dir, "./src") } },
-      // Vite has no process.env, and the API client reads these at import time. The bases
-      // point at ports nothing listens on, so a test that forgets to stub a call fails loudly
-      // instead of reaching a real backend.
+      // Vite has no process.env, and src/lib/api.ts → src/lib/supabase.ts reads three
+      // NEXT_PUBLIC_* vars at import time. Dummy values keep the module graph loadable; the
+      // API base points at a port nothing listens on, so a test that forgets to stub a call
+      // fails loudly instead of hitting a real backend.
       define: {
+        "process.env.NEXT_PUBLIC_SUPABASE_URL": '"http://localhost:54321"',
+        "process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY": '"ct-anon-key"',
         "process.env.NEXT_PUBLIC_API_BASE_URL": '"http://localhost:9999"',
-        "process.env.NEXT_PUBLIC_INNOVEST_API_BASE_URL": '"http://localhost:9998"',
-        "process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID": "undefined",
       },
     },
   },

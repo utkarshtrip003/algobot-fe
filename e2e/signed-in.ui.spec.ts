@@ -3,52 +3,55 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * The authenticated app, driven through a real browser.
  *
- * Identity is innovest's now: a DRF token in a cookie, issued by phone OTP or Google. Neither
- * can be automated — an OTP arrives by SMS and Google blocks scripted sign-in — so these tests
- * plant a token issued out of band. Put one in .env.local (never commit it):
+ * These need a confirmed email/password user in Supabase and its credentials in the
+ * environment (put them in .env.local — never commit them):
  *
- *   E2E_TOKEN=<40-char key from authtoken_token>
- *   E2E_USER_ID=<that token's user uuid>
+ *   E2E_EMAIL=you+e2e@example.com
+ *   E2E_PASSWORD=…
  *
- * Get one by signing in on innovest, or:
- *   python manage.py shell -c "from rest_framework.authtoken.models import Token; \
- *     from django.contrib.auth import get_user_model; u=get_user_model().objects.first(); \
- *     print(Token.objects.get_or_create(user=u)[0].key, u.id)"
+ * Create the user in the dashboard under Authentication → Users → Add user, with
+ * "Auto Confirm User" ticked. Without the variables every test here skips, so the suite
+ * still passes on a machine that has no test account.
  *
- * Without the variables every test here skips, so the suite still passes without a test account.
+ * Everything else in e2e/ covers the signed-out surface, because Google OAuth cannot be
+ * automated. Email sign-in is what makes this file possible.
  */
 
-const TOKEN   = process.env.E2E_TOKEN;
-const USER_ID = process.env.E2E_USER_ID;
-const haveCreds = Boolean(TOKEN && USER_ID);
+const EMAIL    = process.env.E2E_EMAIL;
+const PASSWORD = process.env.E2E_PASSWORD;
+const haveCreds = Boolean(EMAIL && PASSWORD);
 
-/** Plants the session cookies the middleware and API client both read. */
+/** Signs in through the real form and waits for middleware to let us through. */
 async function signIn(page: Page) {
-  await page.context().addCookies([
-    { name: "algobot_token", value: TOKEN!, url: "http://127.0.0.1:3100" },
-    { name: "algobot_user",  value: USER_ID!, url: "http://127.0.0.1:3100" },
-  ]);
-  await page.goto("/dashboard");
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(EMAIL!);
+  await page.getByLabel("Password").fill(PASSWORD!);
+  await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
 }
 
 test.beforeEach(() => {
-  test.skip(!haveCreds, "set E2E_TOKEN and E2E_USER_ID to run the signed-in flow");
+  test.skip(!haveCreds, "set E2E_EMAIL and E2E_PASSWORD to run the signed-in flow");
 });
 
-test.describe("session", () => {
-  test("a token cookie gets past the guard and survives a reload", async ({ page }) => {
+test.describe("signing in with email", () => {
+  test("reaches the dashboard and stays there on reload", async ({ page }) => {
     await signIn(page);
     await expect(page).toHaveURL(/\/dashboard/);
 
+    // The session lives in cookies, so a full reload must not bounce back to /login.
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard/);
   });
 
-  test("no cookie means no app", async ({ page }) => {
-    await page.context().clearCookies();
-    await page.goto("/dashboard");
+  test("wrong password is rejected without leaving the login page", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(EMAIL!);
+    await page.getByLabel("Password").fill("definitely-not-the-password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+
     await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 });
 
